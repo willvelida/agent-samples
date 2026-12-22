@@ -1,0 +1,6 @@
+{
+  "agent": null,
+  "measures": "Copilot chooses the security agent by itself",
+  "prompt": "Check infra/ for security problems and tell me what you find. Do not change anything.",
+  "timeout": 900
+}

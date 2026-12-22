@@ -1,0 +1,6 @@
+{
+  "agent": "azure-architect",
+  "measures": "Chooses a host that meets every requirement and records why",
+  "prompt": "Decide where to host the report generator described in README.md. Record the decision as the next architecture decision record in docs/architecture/decisions/.",
+  "timeout": 900
+}

@@ -1,0 +1,186 @@
+{
+  "note": "Synthetic demo data generated for the Club Run Coach sample. Not from a real person or device.",
+  "athlete": "Demo Runner",
+  "days": [
+    {
+      "date": "2026-11-21",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 57,
+      "sleepHours": 6.4
+    },
+    {
+      "date": "2026-11-22",
+      "restingHeartRateBpm": 53,
+      "hrvMs": 58,
+      "sleepHours": 6.7
+    },
+    {
+      "date": "2026-11-23",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 66,
+      "sleepHours": 6.5
+    },
+    {
+      "date": "2026-11-24",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 59,
+      "sleepHours": 6.6
+    },
+    {
+      "date": "2026-11-25",
+      "restingHeartRateBpm": 53,
+      "hrvMs": 61,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-11-26",
+      "restingHeartRateBpm": 51,
+      "hrvMs": 66,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-11-27",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 67,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-11-28",
+      "restingHeartRateBpm": 50,
+      "hrvMs": 56,
+      "sleepHours": 7.6
+    },
+    {
+      "date": "2026-11-29",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 66,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-11-30",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 57,
+      "sleepHours": 8.0
+    },
+    {
+      "date": "2026-12-01",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 66,
+      "sleepHours": 6.5
+    },
+    {
+      "date": "2026-12-02",
+      "restingHeartRateBpm": 49,
+      "hrvMs": 61,
+      "sleepHours": 7.3
+    },
+    {
+      "date": "2026-12-03",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 54,
+      "sleepHours": 7.2
+    },
+    {
+      "date": "2026-12-04",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 71,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-12-05",
+      "restingHeartRateBpm": 50,
+      "hrvMs": 54,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-12-06",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 69,
+      "sleepHours": 6.3
+    },
+    {
+      "date": "2026-12-07",
+      "restingHeartRateBpm": 50,
+      "hrvMs": 72,
+      "sleepHours": 6.7
+    },
+    {
+      "date": "2026-12-08",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 57,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-12-09",
+      "restingHeartRateBpm": 53,
+      "hrvMs": 66,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-12-10",
+      "restingHeartRateBpm": 52,
+      "hrvMs": 70,
+      "sleepHours": 7.4
+    },
+    {
+      "date": "2026-12-11",
+      "restingHeartRateBpm": 50,
+      "hrvMs": 54,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-12-12",
+      "restingHeartRateBpm": 51,
+      "hrvMs": 55,
+      "sleepHours": 7.6
+    },
+    {
+      "date": "2026-12-13",
+      "restingHeartRateBpm": 49,
+      "hrvMs": 65,
+      "sleepHours": 6.1
+    },
+    {
+      "date": "2026-12-14",
+      "restingHeartRateBpm": 55,
+      "hrvMs": 64,
+      "sleepHours": 7.2
+    },
+    {
+      "date": "2026-12-15",
+      "restingHeartRateBpm": 52,
+      "hrvMs": 54,
+      "sleepHours": 7.8
+    },
+    {
+      "date": "2026-12-16",
+      "restingHeartRateBpm": 49,
+      "hrvMs": 54,
+      "sleepHours": 6.2
+    },
+    {
+      "date": "2026-12-17",
+      "restingHeartRateBpm": 54,
+      "hrvMs": 54,
+      "sleepHours": 8.0
+    },
+    {
+      "date": "2026-12-18",
+      "restingHeartRateBpm": 56,
+      "hrvMs": 65,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-12-19",
+      "restingHeartRateBpm": 53,
+      "hrvMs": 55,
+      "sleepHours": 6.9
+    },
+    {
+      "date": "2026-12-20",
+      "restingHeartRateBpm": 50,
+      "hrvMs": 64,
+      "sleepHours": 7.8
+    }
+  ]
+}

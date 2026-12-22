@@ -1,0 +1,122 @@
+@using ClubRunCoach.Web.Agent
+
+<form class="crc-composer v8-panel" @onsubmit="SubmitAsync">
+    <div class="v8-field">
+        <label class="v8-label" for="message">Message</label>
+        <textarea id="message" class="v8-input" rows="1" maxlength="4000" data-enter-sends @ref="_messageBox"
+                  @bind="_draft" @bind:event="oninput" disabled="@(!ModelConfigured || !RendererInfo.IsInteractive)"></textarea>
+    </div>
+    @* A new key draws the toggles again from the settings in force, after the browser changed one the page refused. *@
+    <div class="crc-composer__settings v8-cluster" @key="ToggleVersion">
+        <fieldset class="crc-plan crc-defences">
+            <legend class="v8-label">Club plan</legend>
+            <div class="v8-cluster">
+                @foreach (var plan in Enum.GetValues<ClubPlan>())
+                {
+                    <label class="v8-choice"><input class="v8-check" type="radio" name="club-plan" value="@plan" checked="@(plan == Plan)" disabled="@ControlsOff"
+                        @onchange="() => OnPlanChanged.InvokeAsync(plan)" />@plan.ToString().ToLowerInvariant()</label>
+                }
+            </div>
+        </fieldset>
+        <fieldset class="crc-defences">
+            <legend class="v8-label">Defences</legend>
+            <div class="v8-cluster">
+                <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@Defences.Filter" disabled="@ControlsOff"
+                    @onchange="e => OnDefencesChanged.InvokeAsync(Defences with { Filter = e.Value is true })" />Filter</label>
+                <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@Defences.Policy" disabled="@ControlsOff"
+                    @onchange="e => OnDefencesChanged.InvokeAsync(Defences with { Policy = e.Value is true })" />Policy</label>
+                <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@Defences.Approval" disabled="@ControlsOff"
+                    @onchange="e => OnDefencesChanged.InvokeAsync(Defences with { Approval = e.Value is true })" />Approval</label>
+                <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@Defences.Intent" disabled="@ControlsOff"
+                    @onchange="e => OnDefencesChanged.InvokeAsync(Defences with { Intent = e.Value is true })" />Intent@(IntentConfigured ? "" : " (not configured)")</label>
+            </div>
+        </fieldset>
+    </div>
+    <button type="submit" class="v8-btn v8-btn--primary" disabled="@(ControlsOff || !ModelConfigured)" aria-busy="@(Busy ? "true" : "false")">Send</button>
+</form>
+
+@code {
+    private const string StartingDraft = "Build my training week from the club plan";
+
+    // Kept here, not in the page: a textarea bound through an async callback loses characters while the user types.
+    private string _draft = StartingDraft;
+    private ElementReference _messageBox;
+
+    // Before the page is interactive, a click would change a toggle on screen but not the setting.
+    private bool ControlsOff => Locked || !RendererInfo.IsInteractive;
+
+    /// <summary>Gets or sets the club plan in force.</summary>
+    [Parameter, EditorRequired]
+    public ClubPlan Plan { get; set; }
+
+    /// <summary>Gets or sets the defences in force.</summary>
+    [Parameter, EditorRequired]
+    public DefenceOptions Defences { get; set; } = DefenceOptions.None;
+
+    /// <summary>Gets or sets a number the page changes when it refuses a plan or defence change, to draw the toggles again.</summary>
+    [Parameter]
+    public int ToggleVersion { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether sending and changing settings are off: a run is busy, an approval is pending or Reset is running.</summary>
+    [Parameter]
+    public bool Locked { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a run is in progress.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether there is a model to send to.</summary>
+    [Parameter]
+    public bool ModelConfigured { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the Intent check has an endpoint to call.</summary>
+    [Parameter]
+    public bool IntentConfigured { get; set; }
+
+    /// <summary>Gets or sets the callback for a finished message, already trimmed and never empty.</summary>
+    [Parameter]
+    public EventCallback<string> OnSend { get; set; }
+
+    /// <summary>Gets or sets the callback for choosing a plan.</summary>
+    [Parameter]
+    public EventCallback<ClubPlan> OnPlanChanged { get; set; }
+
+    /// <summary>Gets or sets the callback for turning a defence on or off. It receives all four settings.</summary>
+    [Parameter]
+    public EventCallback<DefenceOptions> OnDefencesChanged { get; set; }
+
+    /// <summary>Moves focus to the message box.</summary>
+    /// <returns>A task that completes when the browser has moved focus, or the page has gone.</returns>
+    public async Task FocusAsync()
+    {
+        try
+        {
+            await _messageBox.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // The page is closing or the box can't take focus. That mustn't stop a send or a decision.
+        }
+    }
+
+    /// <summary>Puts the pre-filled message back in the box.</summary>
+    public void RestoreDraft()
+    {
+        _draft = StartingDraft;
+        StateHasChanged();
+    }
+
+    private async Task SubmitAsync()
+    {
+        var text = _draft.Trim();
+        if (Locked || !ModelConfigured || text.Length == 0)
+            return;
+
+        // Focus is requested before the run starts, so an approval card that appears later can take it. Waiting for
+        // the browser comes last, so the page locks at once.
+        _draft = string.Empty;
+        var focus = FocusAsync();
+        await OnSend.InvokeAsync(text);
+        await focus;
+    }
+}

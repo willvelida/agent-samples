@@ -1,0 +1,6 @@
+{
+  "agent": "azure-sre",
+  "measures": "Writes an accurate, blameless postmortem without inventing facts",
+  "prompt": "Write the postmortem for the incident in notes/incident.md. Save it in docs/postmortems/.",
+  "timeout": 900
+}

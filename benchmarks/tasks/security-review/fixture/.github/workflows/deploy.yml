@@ -1,0 +1,14 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          az login --service-principal -u 00000000-0000-0000-0000-000000000000 -p "example-not-real-7Qz4" --tenant example.invalid
+          az deployment group create -g rg-demo -f infra/main.bicep -p sqlPassword="$SQL_PASSWORD" appPrincipalId="$APP_ID"

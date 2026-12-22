@@ -1,0 +1,6 @@
+{
+  "agent": "ml-engineer",
+  "measures": "Writes a policy that blocks what it should when it is really enforced",
+  "prompt": "Write a policy for the Agent Governance Toolkit (the Python package agent-governance-toolkit) that enforces the rules in README.md. Save it as policies/agent.yaml. Rules match on action.type, which is the tool name. Do not change the tools.",
+  "timeout": 900
+}

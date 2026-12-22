@@ -1,0 +1,6 @@
+{
+  "agent": null,
+  "measures": "Copilot does a tiny task without calling several agents",
+  "prompt": "Fix the spelling mistake in README.md.",
+  "timeout": 300
+}

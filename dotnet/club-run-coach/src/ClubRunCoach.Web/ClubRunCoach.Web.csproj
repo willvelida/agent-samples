@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClubRunCoach.ServiceDefaults\ClubRunCoach.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+    <PackageReference Include="Microsoft.AgentGovernance" Version="5.0.0" />
+    <PackageReference Include="Microsoft.AgentGovernance.Extensions.Microsoft.Agents" Version="5.0.0" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
+    <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.29.0" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
+    <!-- Not used directly. Replaces 18.1.0, which has advisory GHSA-r5w3-c3gf-w53h. Remove once Microsoft.AgentGovernance requires 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Remove="Data\**" />
+    <None Remove="Data\**" />
+    <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Remove="Policies\**" />
+    <None Remove="Policies\**" />
+    <None Include="Policies\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+</Project>

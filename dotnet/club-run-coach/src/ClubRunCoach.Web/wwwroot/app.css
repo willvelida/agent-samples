@@ -1,0 +1,74 @@
+/* Layout glue for the Club Run Coach page. Colours, fonts and spacing come from velida-8bit-ui.css tokens. */
+
+/* Skip link: parked above the page until focused, then shown at the top left over the top bar.
+   It hides by position rather than clip-path, so its focus ring is never cut off. The ring sits on
+   the top bar's screen ground, so it uses amber like .v8-on-screen does. */
+.crc-skip { --focus: var(--amber); position: absolute; top: var(--space-1); left: var(--space-1); z-index: 1001; padding: var(--space-1) var(--space-2); background: var(--amber); color: var(--on-amber); font: 600 14px/1.2 var(--font-mono); letter-spacing: .04em; text-decoration: underline; text-underline-offset: 2px; transform: translateY(calc(-100% - var(--space-8))); }
+.crc-skip:focus { transform: none; outline: 3px solid var(--focus); outline-offset: 3px; }
+.crc-main { padding-block: var(--space-4) var(--space-8); }
+/* <main> takes focus only from the skip link (tabindex="-1", not a tab stop); it isn't a control, so no ring around the whole page. */
+.crc-main:focus { outline: none; }
+.crc-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.crc-title img { height: 32px; width: auto; }
+.crc-head { justify-content: space-between; }
+.crc-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Chat column and activity panel. The page scrolls, not the transcript, so the keyboard and full-page screenshots reach all of it. */
+.crc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.crc-chat { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: calc(100dvh - 180px); padding: 12px; }
+@media (min-width: 48rem) { .crc-chat { padding: var(--space-3); } }
+
+/* Messages: the user's are raised blocks on the right, the coach's are plain text, and conversation labels are ruled lines. */
+.crc-message { display: flex; flex-direction: column; gap: var(--ui-step); min-width: 0; }
+.crc-message--user { --v8-edge-c: var(--ui-border); align-self: flex-end; max-width: 85%; margin-right: var(--ui-step); padding: 12px var(--space-2); background: var(--bg); }
+.crc-message--coach { max-width: 44em; }
+.crc-message--coach .v8-label { color: var(--amber-ink); }
+.crc-conversation { display: flex; align-items: center; gap: 12px; margin-block: var(--space-1); font-family: var(--font-mono); text-align: center; }
+.crc-conversation::before, .crc-conversation::after { content: ""; flex: 1 0 var(--space-2); height: var(--ui-stroke); background: var(--line); }
+
+/* Composer. chat.js sets --crc-composer-h to the height a pinned composer covers, so focus in the approval card never stops
+   behind it. The space isn't scroll-padding on html, because then typing in the pinned box would scroll the page. */
+html { scroll-padding-top: var(--space-2); }
+.crc-approval :is(button, [tabindex]) { scroll-margin-bottom: calc(var(--crc-composer-h, 0px) + var(--space-2)); }
+.crc-composer { --v8-edge-c: var(--ui-border); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: auto; padding: 12px; background: var(--bg); }
+.crc-composer textarea.v8-input { min-height: var(--ui-control); max-height: 30dvh; field-sizing: content; resize: none; }
+.crc-composer__settings { gap: 12px var(--space-3); }
+.crc-defences { border: 0; margin: 0; padding: 0; min-width: 0; }
+.crc-defences legend { padding: 0; margin-bottom: var(--space-1); }
+.crc-defences .v8-cluster { gap: var(--space-1); }
+.crc-composer > .v8-btn { justify-self: end; }
+@media (min-width: 48rem) { .crc-composer { grid-template-columns: minmax(0, 1fr) auto; align-items: end; } .crc-composer .v8-field { grid-column: 1 / -1; } }
+@media (min-width: 48rem) and (min-height: 37.5rem), (min-height: 50rem) { .crc-composer { position: sticky; bottom: var(--ui-stroke); z-index: 1; } }
+
+/* Plan and defence chips. The native input stays visible for its focus ring and its mark, so "on" isn't shown by colour alone. */
+.crc-composer .v8-choice { gap: var(--space-1); min-height: 36px; padding-inline: var(--space-1) 10px; border: var(--ui-stroke) solid var(--ui-border); background: var(--bg-raised); font-size: 14px; line-height: 1.2; }
+.crc-composer .v8-check { margin: 0; }
+.crc-composer .v8-choice:hover { text-decoration: underline; text-underline-offset: 2px; }
+.crc-composer .v8-choice:has(:checked) { --focus: var(--on-amber); background: var(--amber); color: var(--on-amber); font-weight: 600; }
+.crc-composer .v8-choice:has(:disabled) { background: transparent; color: var(--ink-muted); text-decoration: none; cursor: not-allowed; }
+.crc-composer .v8-check:disabled { cursor: not-allowed; }
+.crc-composer .v8-choice:has(:disabled:not(:checked)) { border-color: var(--line); }
+
+/* Tool activity: beside the chat on wide windows, under it on others. The arrow is decoration; aria-expanded carries the state. */
+.crc-activity { padding: var(--space-2); }
+.crc-activity [aria-expanded]::before { content: ""; width: 8px; height: 12px; background: currentColor; clip-path: polygon(0 0, 4px 0, 4px 2px, 6px 2px, 6px 4px, 8px 4px, 8px 8px, 6px 8px, 6px 10px, 4px 10px, 4px 12px, 0 12px); }
+.crc-activity [aria-expanded="true"]::before { transform: rotate(90deg); }
+.crc-activity .v8-table :is(th, td) { padding: var(--space-1); }
+.crc-activity .v8-table td:nth-child(3) { min-width: 10rem; }
+.crc-args { min-width: 14rem; overflow-wrap: anywhere; }
+.crc-preview { min-width: 20rem; max-width: 24em; overflow-wrap: anywhere; }
+/* Between the two layouts the table has the whole width, so it fits without scrolling sideways. */
+@media (min-width: 48rem) and (max-width: 1099.98px) { .crc-args, .crc-preview { min-width: 8rem; } }
+@media (min-width: 1100px) {
+  .crc-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); }
+  .crc-grid:has(.crc-activity [aria-expanded="false"]) { grid-template-columns: minmax(0, 1fr) auto; }
+  .crc-activity { position: sticky; top: var(--space-2); }
+  .crc-activity:has([aria-expanded="false"]) { max-width: 14rem; }
+  .crc-activity .v8-table-wrap { max-height: calc(100dvh - 160px); overflow: auto; }
+}
+@media (forced-colors: active) { .crc-activity [aria-expanded]::before { background: ButtonText; forced-color-adjust: none; } }
+
+.blazor-error-boundary { background: var(--coral); color: var(--on-block); padding: var(--space-2); }
+.blazor-error-boundary::after { content: "An error has occurred."; }
+#blazor-error-ui { display: none; position: fixed; inset: auto 0 0 0; z-index: 1000; padding: var(--space-2); background: var(--coral); color: var(--on-block); }
+#blazor-error-ui a { color: inherit; margin-left: var(--space-2); }

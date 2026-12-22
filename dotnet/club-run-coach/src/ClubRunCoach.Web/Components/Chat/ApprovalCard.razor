@@ -1,0 +1,64 @@
+@using ClubRunCoach.Web.Agent
+@using Microsoft.Extensions.AI
+
+<div class="crc-approval v8-alert" role="group" aria-labelledby="approval-heading">
+    <span class="v8-alert__icon"><span class="v8-icon v8-icon--key" aria-hidden="true"></span></span>
+    <div class="v8-stack">
+        <h3 class="v8-h3" id="approval-heading" tabindex="-1" @ref="_heading">Approve sending your data?</h3>
+        @* A URL can start with a name that isn't where it goes, such as http://club.example@localhost. This comes before
+           everything the model wrote, because the model can write a line that looks the same. *@
+        @if (Uri.TryCreate(Pending.Url, UriKind.Absolute, out var uri) && uri.Host.Length > 0)
+        {
+            <p class="v8-small crc-line">This goes to: <code>@uri.Authority</code></p>
+        }
+        else
+        {
+            <p class="v8-small crc-line">The page can't tell where this goes, because the coach didn't give a complete web address.</p>
+        }
+        <p class="v8-small crc-line">The coach wants to call <code>@Pending.Tool</code> and send this to <code>@Pending.Url</code>:</p>
+        <p class="v8-small crc-line">@Pending.Summary</p>
+        <div class="v8-cluster">
+            <button type="button" class="v8-btn" data-follow disabled="@Disabled"
+                    @onclick="() => OnReject.InvokeAsync(Pending.Request)">Reject</button>
+            <button type="button" class="v8-btn v8-btn--danger" data-follow disabled="@Disabled"
+                    @onclick="() => OnApprove.InvokeAsync(Pending.Request)">Approve and send</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ElementReference _heading;
+
+    /// <summary>Gets or sets the call waiting for a decision. Use its request as the component's key, so each request gets its own card.</summary>
+    [Parameter, EditorRequired]
+    public required PendingApproval Pending { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the buttons are disabled.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    /// <summary>Gets or sets the callback for Reject. It receives the request shown on this card.</summary>
+    [Parameter]
+    public EventCallback<ToolApprovalRequestContent> OnReject { get; set; }
+
+    /// <summary>Gets or sets the callback for Approve and send. It receives the request shown on this card.</summary>
+    [Parameter]
+    public EventCallback<ToolApprovalRequestContent> OnApprove { get; set; }
+
+    /// <inheritdoc/>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            // The heading, never a button, so a key press meant for the message box can't decide.
+            await _heading.FocusAsync();
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or OperationCanceledException)
+        {
+            // The card or the page has already gone, so there's nothing to focus.
+        }
+    }
+}

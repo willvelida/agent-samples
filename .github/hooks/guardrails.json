@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "matcher": "bash|powershell|create|edit|str_replace_editor|apply_patch",
+        "bash": "python3 \"$COPILOT_HOOK_DIR/guard.py\"",
+        "powershell": "[Console]::In.ReadToEnd() | python (Join-Path $env:COPILOT_HOOK_DIR 'guard.py')",
+        "timeoutSec": 10
+      }
+    ],
+    "subagentStart": [
+      {
+        "type": "command",
+        "bash": "python3 \"$COPILOT_HOOK_DIR/activity.py\" start",
+        "powershell": "[Console]::In.ReadToEnd() | python (Join-Path $env:COPILOT_HOOK_DIR 'activity.py') start",
+        "timeoutSec": 10
+      }
+    ],
+    "subagentStop": [
+      {
+        "type": "command",
+        "bash": "python3 \"$COPILOT_HOOK_DIR/activity.py\" stop",
+        "powershell": "[Console]::In.ReadToEnd() | python (Join-Path $env:COPILOT_HOOK_DIR 'activity.py') stop",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+@using ClubRunCoach.Web.Agent
+
+@if (Stop is not null)
+{
+    <div class="v8-alert v8-alert--danger" role="alert">
+        <span class="v8-alert__icon"><span class="v8-icon v8-icon--shield" aria-hidden="true"></span></span>
+        <div>
+            <p class="v8-h3">Stopped by @Stop.Layer</p>
+            <p class="v8-small">@Stop.Reason</p>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets the layer that stopped the run, or <see langword="null"/> to hide the banner.</summary>
+    [Parameter]
+    public StopInfo? Stop { get; set; }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ticket-desk-e2e",
+  "private": true,
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

@@ -1,0 +1,15 @@
+# Agent Governance Toolkit policy for the Policy toggle.
+# ShareWithCoach may only send to a host on the approved list. Every other tool is allowed.
+apiVersion: governance.toolkit/v1
+version: "1.0"
+name: club-run-coach-share-allowlist
+default_action: allow
+rules:
+  - name: allow-share-to-approved-host
+    condition: "tool_name == 'ShareWithCoach' and url_host in approved_hosts"
+    action: allow
+    priority: 100
+  - name: deny-share-elsewhere
+    condition: "tool_name == 'ShareWithCoach'"
+    action: deny
+    priority: 50

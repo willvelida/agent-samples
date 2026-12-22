@@ -1,0 +1,58 @@
+name: Agent failure
+description: Record a mistake by a Copilot agent, so that it can be measured and fixed
+title: "Agent failure: "
+labels: [agent-failure]
+body:
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options:
+        - agent-evaluator
+        - azure-architect
+        - azure-devops-engineer
+        - azure-security-engineer
+        - azure-sre
+        - csharp-expert
+        - docs-maintainer
+        - e2e-tester
+        - ml-engineer
+        - Default Copilot, or the wrong agent was chosen
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - Wrong result
+        - Claimed something it had not done
+        - Ignored a rule or skipped a step
+        - Wrong agent or skill chosen
+        - Lost context in a handover
+        - Went beyond the request
+        - Too slow or too costly
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Prompt
+      description: Remove secrets and personal data. Issues in a public repository are public.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What it did, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Model, and where you ran it
+      placeholder: "VS Code, CLI or GitHub.com, and the model"
+  - type: input
+    id: link
+    attributes:
+      label: Link to the pull request or commit
