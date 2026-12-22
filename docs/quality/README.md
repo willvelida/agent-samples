@@ -50,7 +50,7 @@ python tools/quality/check_repo.py --base origin/main
 | Every sample | A `README.md` with the [standard sections](../../.github/skills/sample-readme/template.md), and a link in the root README |
 | Contains Bicep | Deploy, Cost and Clean up sections |
 | Uses an AI model | `evals/cases.jsonl` and `evals/REPORT.md` |
-| Has a web interface | `e2e/` with a Playwright configuration, and a fake model setting |
+| Has a web interface | `e2e/` with a Playwright configuration or, for a .NET sample, a `tests/*.E2ETests/` project, and a fake model setting |
 
 Keep prompts in `prompts/` and policies in `policies/`, so that a change to them triggers the evaluation rule.
 

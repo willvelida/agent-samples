@@ -78,6 +78,18 @@ class Writes(unittest.TestCase):
         self.assertIsNone(write("dotnet/a/evals/cases.jsonl", "agent-evaluator"))
         self.assertEqual(write("dotnet/a/prompts/system.md", "agent-evaluator")[0], "deny")
         self.assertEqual(write("dotnet/a/src/x.ts", "e2e-tester")[0], "deny")
+        sample = "dotnet/club-run-coach"
+        self.assertIsNone(write(f"{sample}/tests/ClubRunCoach.E2ETests/Pages/CoachPage.cs", "e2e-tester"))
+        self.assertEqual(write(f"{sample}/tests/ClubRunCoach.UnitTests/x.cs", "e2e-tester")[0], "deny")
+        self.assertEqual(write(f"{sample}/src/ClubRunCoach.Web/Program.cs", "e2e-tester")[0], "deny")
+
+    def test_a_folder_limit_does_not_match_the_same_name_deeper_down(self):
+        self.assertEqual(write("dotnet/a/tests/A.UnitTests/x.E2ETests/x.cs", "e2e-tester")[0], "deny")
+        self.assertEqual(write("dotnet/a/src/App/tests/x.E2ETests/x.cs", "e2e-tester")[0], "deny")
+        self.assertEqual(write("dotnet/a/src/App/e2e/x.cs", "e2e-tester")[0], "deny")
+        self.assertEqual(write("dotnet/a/src/App/evals/x.jsonl", "agent-evaluator")[0], "deny")
+        self.assertIsNone(write("dotnet/a/e2e/pages/admin/x.ts", "e2e-tester"))
+        self.assertIsNone(write("dotnet/a/tests/A.E2ETests/Pages/Admin/x.cs", "e2e-tester"))
 
     def test_path_tricks(self):
         self.assertEqual(write("docs/../dotnet/a/x.cs", "azure-architect")[0], "deny")
@@ -98,6 +110,16 @@ class Writes(unittest.TestCase):
         self.assertEqual(guard.decide(event)[0], "deny")
         event["agentType"] = ""
         self.assertIsNone(guard.decide(event))
+
+    def test_a_protected_file_does_not_hide_a_forbidden_one(self):
+        gate, code = ".github/workflows/quality-gates.yml", "dotnet/a/src/x.cs"
+        for first, second in ((gate, code), (code, gate)):
+            with self.subTest(first=first):
+                patch = f"*** Begin Patch\n*** Update File: {first}\n@@\n*** Update File: {second}\n@@\n*** End Patch"
+                event = {"toolName": "apply_patch", "toolArgs": patch, "cwd": str(ROOT), "agentType": "e2e-tester"}
+                self.assertEqual(guard.decide(event)[0], "deny")
+                event["agentType"] = ""
+                self.assertEqual(guard.decide(event)[0], "ask")
 
 
 if __name__ == "__main__":

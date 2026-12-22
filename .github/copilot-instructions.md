@@ -55,7 +55,7 @@ When work continues in another session, issue or pull request, save the handover
 
 The hook in `.github/hooks/guard.py` enforces this when an agent is called by another agent.
 
-- Only `agent-evaluator` writes to `<language>/<name>/evals/`. Only `e2e-tester` writes to `<language>/<name>/e2e/`.
+- Only `agent-evaluator` writes to `<language>/<name>/evals/`. Only `e2e-tester` writes to `<language>/<name>/e2e/`, and it may also write to a .NET sample's `tests/*.E2ETests/` project.
 - `ml-engineer` and `csharp-expert` never edit `evals/`, and `csharp-expert` never edits `e2e/`. If a case looks wrong, say which one and why, and send it to the owning agent.
 - `azure-architect` writes only to `docs/`.
 

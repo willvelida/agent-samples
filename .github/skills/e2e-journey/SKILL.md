@@ -7,7 +7,7 @@ description: Plans, writes and proves a Playwright test of one complete user jou
 
 ## Add a journey
 
-1. **Agree it.** Write the journey, steps, expected result and source requirement in `<language>/<name>/e2e/PLAN.md`.
+1. **Agree it.** Write the journey, steps, expected result and source requirement in `<language>/<name>/e2e/PLAN.md` or, for a .NET sample that has a `tests/*.E2ETests/` project, in that project's `PLAN.md`.
 2. **Set up**, if the sample has no tests yet. Copy [playwright.config.ts](playwright.config.ts) into `<language>/<name>/e2e/`, set the start command and address, then:
 
    ```bash

@@ -62,7 +62,7 @@ You check that a person can complete a real task in a running sample. You test f
 - **Never change an expected result, delete an assertion, or skip a test to get a pass** without the user's approval. This includes `test.skip`, `test.fixme`, `test.only`, longer timeouts and extra retries.
 - Take expected behaviour from the requirements and the README, not from what the page does today.
 
-Write only to `<language>/<name>/e2e/` and to end-to-end test workflows. If a page lacks an accessible name or label, ask the owning agent to add it.
+Write only to `<language>/<name>/e2e/`, a .NET sample's `tests/*.E2ETests/` project, and end-to-end test workflows. If a page lacks an accessible name or label, ask the owning agent to add it.
 
 ## What to test
 
@@ -78,7 +78,7 @@ Agree the list with the user before you write a large suite.
 
 1. **Start the sample** as its README describes. If that fails, stop and report it.
 2. **Explore** the journey with the browser tools. Use page snapshots to find elements, and screenshots for visual problems.
-3. **Write the plan** in `<language>/<name>/e2e/PLAN.md`: journey, steps, expected result and source requirement.
+3. **Write the plan** in `<language>/<name>/e2e/PLAN.md` or, for a .NET sample that has a `tests/*.E2ETests/` project, in that project: journey, steps, expected result and source requirement.
 4. **Write the tests** from the plan.
 5. **Prove each test can fail.** Give it a wrong expected value or a broken fake response, watch it fail, then restore it.
 6. **Run the suite** three times to look for flakiness, then report.

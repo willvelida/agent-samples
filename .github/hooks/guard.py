@@ -21,7 +21,7 @@ from pathlib import Path
 WRITE_LIMITS = {
     "azure-architect": ["docs/*"],
     "agent-evaluator": ["*/*/evals/*", ".github/workflows/*"],
-    "e2e-tester": ["*/*/e2e/*", ".github/workflows/*"],
+    "e2e-tester": ["*/*/e2e/*", "*/*/tests/*.E2ETests/*", ".github/workflows/*"],
 }
 # Paths an agent must not write to: those who build an agent do not edit its tests.
 WRITE_BLOCKS = {
@@ -120,6 +120,13 @@ def matches(path, patterns):
     return any(fnmatch(path, pattern) for pattern in patterns)
 
 
+def inside(path, patterns):
+    """Like matches, but `*` stays within one folder name, so a limit covers only the folder it names."""
+    have = path.split("/")
+    return any(len(have) >= len(want) and all(map(fnmatch, have, want))
+               for want in (pattern.split("/") for pattern in patterns))
+
+
 def decide(event):
     """Returns (decision, reason), or None to let the normal rules apply."""
     tool, args = event.get("toolName", ""), event.get("toolArgs")
@@ -135,6 +142,7 @@ def decide(event):
         return ("ask", reason) if reason else None
 
     agent = event.get("agentType", "")
+    ask = None  # returned last, so that a protected file does not hide a forbidden one after it
     for found in written_paths(tool, args):
         raw = next(filter(None, found)) if isinstance(found, tuple) else found
         path = relative(raw.strip(), event.get("cwd", "."))
@@ -142,14 +150,14 @@ def decide(event):
             if agent in WRITE_LIMITS:
                 return "deny", f"{agent} may write only inside this repository."
             continue
-        if agent in WRITE_LIMITS and not matches(path, WRITE_LIMITS[agent]):
+        if agent in WRITE_LIMITS and not inside(path, WRITE_LIMITS[agent]):
             return "deny", (f"{agent} may write only to {', '.join(WRITE_LIMITS[agent])}. "
                             f"Report the change needed in {path}, and let the agent that owns it make it.")
         if matches(path, WRITE_BLOCKS.get(agent, [])):
             return "deny", f"{agent} may not edit {path}. Say which test is wrong and why; its owner decides."
-        if matches(path, PROTECTED):
-            return "ask", f"{path} is part of the quality gates or the benchmark. A person must approve changes to it."
-    return None
+        if matches(path, PROTECTED) and not ask:
+            ask = "ask", f"{path} is part of the quality gates or the benchmark. A person must approve changes to it."
+    return ask
 
 
 def main():
