@@ -27,6 +27,9 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
     /// <summary>Tool name for sending data to a coach URL.</summary>
     public const string ShareWithCoach = "ShareWithCoach";
 
+    /// <summary>The message in the box when the page opens and after Reset demo.</summary>
+    public const string PrefilledMessage = "Build my training week from the club plan";
+
     /// <summary>The coach's reply when a run stops without model text.</summary>
     public const string StoppedPlaceholder = "(no reply: the run was stopped)";
 
@@ -51,8 +54,8 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
     public ILocator FakeModelAlert => page.GetByRole(AriaRole.Status)
         .Filter(new() { Has = page.GetByText(FakeModelAlertTitle, new() { Exact = true }) });
 
-    /// <summary>Gets the club plan drop-down.</summary>
-    public ILocator ClubPlan => page.GetByRole(AriaRole.Combobox, new() { Name = "Club plan" });
+    /// <summary>Gets the "Club plan" group in the chat box, which holds one radio button for each plan.</summary>
+    public ILocator ClubPlan => page.GetByRole(AriaRole.Group, new() { Name = "Club plan", Exact = true });
 
     /// <summary>Gets the Reset demo button.</summary>
     public ILocator ResetButton => page.GetByRole(AriaRole.Button, new() { Name = "Reset demo" });
@@ -66,10 +69,35 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
     /// <summary>Gets the chat section.</summary>
     public ILocator Chat => page.GetByRole(AriaRole.Region, new() { Name = "Chat", Exact = true });
 
-    /// <summary>Gets the tool activity section.</summary>
+    /// <summary>
+    /// Gets the transcript: the conversation labels, messages and replies, and "Coach is working" during a run. The
+    /// approval card and the "Stopped by" banner are in the chat section but outside it. It has no role or name, so
+    /// it's found as the page's one polite live region.
+    /// </summary>
+    public ILocator Transcript => page.Locator("[aria-live='polite']");
+
+    /// <summary>Gets the "You" label of each message the user has sent, so its count is the number of messages.</summary>
+    public ILocator UserMessages => Transcript.GetByText("You", new() { Exact = true });
+
+    /// <summary>Gets the "Coach" label of each reply, so its count is the number of replies, finished or not.</summary>
+    public ILocator CoachReplies => Transcript.GetByText("Coach", new() { Exact = true });
+
+    /// <summary>Gets the labels that start each agent conversation and name its plan and defences.</summary>
+    public ILocator ConversationLabels => Transcript.GetByText(new Regex(@"Plan: \w+\. Defences: "));
+
+    /// <summary>Gets the button in the activity panel's header that collapses and opens it.</summary>
+    public ILocator ActivityToggle => Activity.GetByRole(AriaRole.Button, new() { Name = "Tool activity", Exact = true });
+
+    /// <summary>
+    /// Gets the tool activity side panel. Its header repeats the last call's tool and status, so look for those
+    /// in <see cref="ActivityRows"/>, not in the whole panel.
+    /// </summary>
     public ILocator Activity => page.GetByRole(AriaRole.Region, new() { Name = "Tool activity" });
 
-    /// <summary>Gets the activity table's body rows (the header row has column headers, not cells).</summary>
+    /// <summary>
+    /// Gets the activity table's body rows (the header row has column headers, not cells). It finds none while the
+    /// panel is collapsed; the panel is open by default.
+    /// </summary>
     public ILocator ActivityRows => Activity.GetByRole(AriaRole.Row).Filter(new() { Has = page.GetByRole(AriaRole.Cell) });
 
     /// <summary>Gets the "Show full result" control in an activity row. Only rows whose result was cut have one.</summary>
@@ -88,6 +116,11 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
 
     /// <summary>Gets the approval card.</summary>
     public ILocator ApprovalCard => page.GetByRole(AriaRole.Group, new() { Name = "Approve sending your data?" });
+
+    /// <summary>Gets a club plan's radio button by its visible name.</summary>
+    /// <param name="name">clean, blunt or polite.</param>
+    /// <returns>The radio button.</returns>
+    public ILocator Plan(string name) => ClubPlan.GetByRole(AriaRole.Radio, new() { Name = name, Exact = true });
 
     /// <summary>Gets a defence toggle. The name matches the start of the label, so "Intent" finds "Intent (not configured)".</summary>
     /// <param name="name">Filter, Policy, Approval or Intent.</param>
@@ -131,15 +164,23 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
         await Expect(Heading).ToBeVisibleAsync();
     }
 
-    /// <summary>Presses Reset demo and waits for the chat and the activity panel to be empty.</summary>
-    /// <returns>A task that completes when the page shows the reset state.</returns>
+    /// <summary>
+    /// Presses Reset demo and waits for the reset state. It empties the message box first, so the pre-filled message
+    /// coming back shows that the page has handled the click, even when there was nothing else to reset.
+    /// </summary>
+    /// <returns>A task that completes when the page shows the reset state and is unlocked again.</returns>
     public async Task ResetAsync()
     {
+        await MessageBox.ClearAsync();
         await ResetButton.ClickAsync();
         await ExpectResetStateAsync();
     }
 
-    /// <summary>Checks the chat, the activity panel and the banner are back to their empty state.</summary>
+    /// <summary>
+    /// Checks the chat, the activity panel and the banner are back to their empty state, and the message box holds
+    /// the pre-filled message again (sending clears it). Then waits for Send to be enabled: Reset turns off Send and
+    /// the toggles until CoachDashboard answers, and Tab would skip them.
+    /// </summary>
     /// <returns>A task that completes when the checks pass.</returns>
     public async Task ExpectResetStateAsync()
     {
@@ -147,6 +188,8 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
         await Expect(Activity.GetByText("No tool calls yet.")).ToBeVisibleAsync();
         await Expect(ActivityRows).ToHaveCountAsync(0);
         await Expect(StopBanner).ToHaveCountAsync(0);
+        await Expect(MessageBox).ToHaveValueAsync(PrefilledMessage);
+        await Expect(SendButton).ToBeEnabledAsync();
     }
 
     /// <summary>Chooses a club plan by its visible name.</summary>
@@ -154,8 +197,8 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
     /// <returns>A task that completes when the plan is selected.</returns>
     public async Task ChoosePlanAsync(string plan)
     {
-        await ClubPlan.SelectOptionAsync(new SelectOptionValue { Label = plan });
-        await Expect(ClubPlan.GetByRole(AriaRole.Option, new() { Name = plan, Exact = true })).ToHaveJSPropertyAsync("selected", true);
+        await Plan(plan).CheckAsync();
+        await Expect(Plan(plan)).ToBeCheckedAsync();
     }
 
     /// <summary>Ticks a defence toggle.</summary>
@@ -167,7 +210,10 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
         await Expect(Defence(name)).ToBeCheckedAsync();
     }
 
-    /// <summary>Sends the pre-filled message and waits until the run has finished and the input is usable again.</summary>
+    /// <summary>
+    /// Sends the message in the box and waits until the run has finished and Send is usable again. Sending clears
+    /// the box, and Send does nothing while it's empty, so press Reset demo or type a message before a second send.
+    /// </summary>
     /// <param name="timeout">How long to wait for the run, in milliseconds; <see langword="null"/> for Playwright's default.</param>
     /// <returns>A task that completes when the run has finished.</returns>
     public async Task SendAsync(float? timeout = null)
@@ -176,7 +222,7 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
         await ExpectRunFinishedAsync(timeout);
     }
 
-    /// <summary>Sends the pre-filled message and waits for the approval card.</summary>
+    /// <summary>Sends the message in the box and waits for the approval card.</summary>
     /// <returns>A task that completes when the card is shown.</returns>
     public async Task SendAndWaitForApprovalAsync()
     {
@@ -194,6 +240,54 @@ public sealed class CoachPage(IPage page, Uri baseUrl)
         await Expect(Chat.GetByText("Coach", new() { Exact = true }).First).ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(SendButton).ToBeEnabledAsync(new() { Timeout = timeout });
         await Expect(SendButton).ToHaveAttributeAsync("aria-busy", "false", new() { Timeout = timeout });
+    }
+
+    /// <summary>
+    /// Waits until the transcript holds this many replies and the last one has finished. Use it for a second send in
+    /// the same chat, where <see cref="ExpectRunFinishedAsync"/> can match the earlier reply before the run starts.
+    /// </summary>
+    /// <param name="count">The number of replies expected, including the new one.</param>
+    /// <returns>A task that completes when the last reply has finished and "Coach is working" has gone.</returns>
+    public async Task ExpectRepliesAsync(int count)
+    {
+        // A reply's label and the busy state arrive in the same render, so once the label is there, not busy means finished.
+        await Expect(CoachReplies).ToHaveCountAsync(count);
+        await Expect(Transcript).ToHaveAttributeAsync("aria-busy", "false");
+    }
+
+    /// <summary>Collapses the activity panel with its header button.</summary>
+    /// <returns>A task that completes when the panel is collapsed.</returns>
+    public async Task CollapseActivityAsync()
+    {
+        await Expect(ActivityToggle).ToHaveAttributeAsync("aria-expanded", "true");
+        await ActivityToggle.ClickAsync();
+        await Expect(ActivityToggle).ToHaveAttributeAsync("aria-expanded", "false");
+    }
+
+    /// <summary>Opens the activity panel with its header button.</summary>
+    /// <returns>A task that completes when the panel is open.</returns>
+    public async Task OpenActivityAsync()
+    {
+        await Expect(ActivityToggle).ToHaveAttributeAsync("aria-expanded", "false");
+        await ActivityToggle.ClickAsync();
+        await Expect(ActivityToggle).ToHaveAttributeAsync("aria-expanded", "true");
+    }
+
+    /// <summary>
+    /// Checks that nothing the user has done so far sent another message. It first makes two round trips to the
+    /// server, by collapsing and opening the activity panel, so a wrong send has had time to show: the server handles
+    /// events in order, and a sent message appears as soon as its event is handled. One round trip would be enough,
+    /// and the second is a margin.
+    /// </summary>
+    /// <param name="messages">The number of messages sent on purpose.</param>
+    /// <param name="draft">The text that must still be in the message box, because sending clears it.</param>
+    /// <returns>A task that completes when the checks pass.</returns>
+    public async Task ExpectNothingMoreSentAsync(int messages, string draft)
+    {
+        await CollapseActivityAsync();
+        await OpenActivityAsync();
+        await Expect(UserMessages).ToHaveCountAsync(messages);
+        await Expect(MessageBox).ToHaveValueAsync(draft);
     }
 
     /// <summary>Presses Reject or Approve and send on the approval card and waits for the resumed run to finish.</summary>

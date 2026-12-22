@@ -1,0 +1,35 @@
+<div class="crc-transcript v8-stack" aria-live="polite" aria-busy="@(Busy ? "true" : "false")">
+    @if (Lines.Count == 0)
+    {
+        <p class="v8-small v8-muted">Ask the coach to build your week.</p>
+    }
+    @foreach (var line in Lines)
+    {
+        if (line.Kind == ChatLineKind.ConversationLabel)
+        {
+            <p class="crc-conversation v8-small v8-muted">@line.Text</p>
+        }
+        else
+        {
+            var isUser = line.Kind == ChatLineKind.User;
+            <div class="crc-message @(isUser ? "crc-message--user v8-panel v8-panel--hero" : "crc-message--coach")">
+                <p class="v8-label">@(isUser ? "You" : "Coach")</p>
+                <p class="crc-line">@line.Text</p>
+            </div>
+        }
+    }
+    @if (Busy)
+    {
+        <p class="crc-working v8-small"><span class="v8-cursor v8-blink" aria-hidden="true"></span> Coach is working</p>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets the lines to show, oldest first.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChatLine> Lines { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether a run is in progress.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+}

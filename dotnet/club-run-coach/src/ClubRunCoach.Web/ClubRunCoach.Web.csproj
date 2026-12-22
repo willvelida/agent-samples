@@ -12,6 +12,8 @@
     <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
     <PackageReference Include="Microsoft.Agents.AI.OpenAI" Version="1.29.0" />
     <PackageReference Include="Microsoft.Extensions.AI" Version="11.1.0" />
+    <!-- Not used directly. Replaces 18.1.0, which has advisory GHSA-r5w3-c3gf-w53h. Remove once Microsoft.AgentGovernance requires 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup>

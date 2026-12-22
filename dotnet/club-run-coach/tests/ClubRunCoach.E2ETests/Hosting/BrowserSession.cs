@@ -9,6 +9,10 @@ namespace ClubRunCoach.E2ETests.Hosting;
 /// </summary>
 public abstract class BrowserSession : IAsyncLifetime
 {
+    // The chat box and the activity panel stick to the window, so in a full-page screenshot they'd cover the
+    // content. This applies only while the screenshot is taken.
+    private const string UnpinnedStyle = ".crc-composer,.crc-activity{position:static!important}";
+
     private readonly IBrowser _browser;
     private readonly Uri _webUrl;
     private readonly Uri _coachDashboardUrl;
@@ -51,7 +55,12 @@ public abstract class BrowserSession : IAsyncLifetime
             var name = SafeName(TestContext.Current.Test?.TestDisplayName ?? "test");
             var folder = Path.Combine(FakeModelFixture.ArtifactsDirectory, "failures");
             Directory.CreateDirectory(folder);
-            await Coach.Page.ScreenshotAsync(new() { Path = Path.Combine(folder, $"{name}.png"), FullPage = true });
+            await Coach.Page.ScreenshotAsync(new()
+            {
+                Path = Path.Combine(folder, $"{name}.png"),
+                FullPage = true,
+                Style = UnpinnedStyle,
+            });
             await _context.Tracing.StopAsync(new() { Path = Path.Combine(folder, $"{name}.trace.zip") });
         }
         else
@@ -65,8 +74,8 @@ public abstract class BrowserSession : IAsyncLifetime
 
     private static string SafeName(string name)
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        var safe = new string([.. name.Select(c => invalid.Contains(c) || c is ' ' or '(' or ')' or '"' or ',' ? '_' : c)]);
+        // Not Path.GetInvalidFileNameChars: on Linux it allows characters, such as ':', that GitHub's artifact upload rejects.
+        var safe = new string([.. name.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '_')]);
         return safe.Length > 120 ? safe[..120] : safe;
     }
 }

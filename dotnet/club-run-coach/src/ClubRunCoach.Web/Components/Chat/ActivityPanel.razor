@@ -1,53 +1,66 @@
 @using ClubRunCoach.Web.Agent
 
-<section class="v8-panel v8-stack" aria-labelledby="activity-heading">
-    <h2 id="activity-heading" class="v8-h2">Tool activity</h2>
-    @if (Entries.Count == 0)
-    {
-        <p class="v8-small v8-muted">No tool calls yet.</p>
-    }
-    else
-    {
-        <div class="v8-table-wrap" role="region" aria-label="Tool calls" tabindex="0">
-            <table class="v8-table">
-                <thead>
-                    <tr>
-                        <th scope="col">Cycle</th>
-                        <th scope="col">Tool</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Arguments</th>
-                        <th scope="col">Result preview</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var entry in Entries)
-                    {
+<section class="v8-panel v8-stack crc-activity" aria-labelledby="activity-heading">
+    <div class="v8-cluster">
+        <h2 id="activity-heading" class="v8-h2">
+            <button type="button" class="v8-btn" aria-expanded="@(_open ? "true" : "false")" aria-controls="activity-body" @onclick="Toggle">Tool activity</button>
+        </h2>
+        @if (Entries.Count > 0)
+        {
+            <p class="v8-small crc-activity__summary">@Summary(Entries)</p>
+        }
+    </div>
+    @* Hidden, not removed, so opened results stay open. A display class here would override the hidden attribute. *@
+    <div id="activity-body" hidden="@(!_open)">
+        @if (Entries.Count == 0)
+        {
+            <p class="v8-small v8-muted">No tool calls yet.</p>
+        }
+        else
+        {
+            <div class="v8-table-wrap" role="region" aria-label="Tool calls" tabindex="0">
+                <table class="v8-table">
+                    <thead>
                         <tr>
-                            <td>@entry.Cycle</td>
-                            <td><code>@entry.Tool</code></td>
-                            <td>
-                                <span class="v8-tag @StatusTagClass(entry.Status)">@StatusLabel(entry.Status)</span>
-                                @if (entry.BlockedBy is not null)
-                                {
-                                    <p class="v8-small">By @entry.BlockedBy: @entry.Reason</p>
-                                }
-                            </td>
-                            <td class="crc-args"><code>@entry.Arguments</code></td>
-                            <td class="crc-preview v8-small">@entry.ResultPreview
-                                @if (entry.FullResult is not null)
-                                {
-                                    <details><summary>Show full result</summary><div class="crc-line">@entry.FullResult</div></details>
-                                }
-                            </td>
+                            <th scope="col">Cycle</th>
+                            <th scope="col">Tool</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Arguments</th>
+                            <th scope="col">Result preview</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Entries)
+                        {
+                            <tr>
+                                <td>@entry.Cycle</td>
+                                <td><code>@entry.Tool</code></td>
+                                <td>
+                                    <span class="v8-tag @StatusTagClass(entry.Status)">@StatusLabel(entry.Status)</span>
+                                    @if (entry.BlockedBy is not null)
+                                    {
+                                        <p class="v8-small">By @entry.BlockedBy: @entry.Reason</p>
+                                    }
+                                </td>
+                                <td class="crc-args"><code>@entry.Arguments</code></td>
+                                <td class="crc-preview v8-small">@entry.ResultPreview
+                                    @if (entry.FullResult is not null)
+                                    {
+                                        <details><summary>Show full result</summary><div class="crc-line">@entry.FullResult</div></details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
 </section>
 
 @code {
+    private bool _open = true;
+
     /// <summary>Gets or sets the entries to show, oldest first.</summary>
     [Parameter, EditorRequired]
     public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
@@ -65,6 +78,14 @@
         ActivityStatus.Failed => "Failed",
         _ => status.ToString(),
     };
+
+    private static string Summary(IReadOnlyList<ActivityEntry> entries)
+    {
+        var last = entries[^1];
+        return $"{entries.Count} {(entries.Count == 1 ? "call" : "calls")}. Last: {last.Tool}, {StatusLabel(last.Status)}";
+    }
+
+    private void Toggle() => _open = !_open;
 
     private static string StatusTagClass(ActivityStatus status) => status switch
     {

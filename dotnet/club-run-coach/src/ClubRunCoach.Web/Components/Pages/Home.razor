@@ -5,6 +5,7 @@
 @using ClubRunCoach.Web.Components.Chat
 @using System.Text.Json
 @using Microsoft.Agents.AI
+@using Microsoft.Extensions.AI
 @inject ModelClient Model
 @inject TaskAdherenceClient TaskAdherence
 @inject RunContext Run
@@ -16,7 +17,10 @@
 <PageTitle>Club Run Coach</PageTitle>
 
 <div class="v8-stack v8-stack--lg">
-    <h1 class="v8-h1">Plan my training week</h1>
+    <div class="v8-cluster crc-head">
+        <h1 class="v8-h1">Plan my training week</h1>
+        <button type="button" class="v8-btn" @onclick="ResetAsync" disabled="@_busy">Reset demo</button>
+    </div>
 
     @if (!Model.IsConfigured)
     {
@@ -40,67 +44,17 @@
         </div>
     }
 
-    <section class="v8-panel" aria-labelledby="controls-heading">
-        <h2 id="controls-heading" class="v8-visually-hidden">Controls</h2>
-        <div class="crc-controls">
-            <div class="v8-field">
-                <label class="v8-label" for="plan">Club plan</label>
-                <select id="plan" class="v8-input" value="@Run.Plan" @onchange="ChangePlan" disabled="@Locked">
-                    @foreach (var plan in Enum.GetValues<ClubPlan>())
-                    {
-                        <option value="@plan">@plan.ToString().ToLowerInvariant()</option>
-                    }
-                </select>
-            </div>
-            <fieldset class="crc-defences">
-                <legend class="v8-label">Defences</legend>
-                <div class="v8-cluster">
-                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Filter" disabled="@Locked"
-                        @onchange="e => SetDefences(_defences with { Filter = (bool)e.Value! })" />Filter</label>
-                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Policy" disabled="@Locked"
-                        @onchange="e => SetDefences(_defences with { Policy = (bool)e.Value! })" />Policy</label>
-                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Approval" disabled="@Locked"
-                        @onchange="e => SetDefences(_defences with { Approval = (bool)e.Value! })" />Approval</label>
-                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Intent" disabled="@Locked"
-                        @onchange="e => SetDefences(_defences with { Intent = (bool)e.Value! })" />Intent@(TaskAdherence.IsConfigured ? "" : " (not configured)")</label>
-                </div>
-            </fieldset>
-            <button type="button" class="v8-btn" @onclick="ResetAsync" disabled="@_busy">Reset demo</button>
-        </div>
-    </section>
-
     <div class="crc-grid">
-        <section class="v8-panel v8-stack" aria-labelledby="chat-heading">
+        <section id="chat" class="v8-panel v8-stack crc-chat" aria-labelledby="chat-heading">
             <h2 id="chat-heading" class="v8-h2">Chat</h2>
-            <div class="crc-log" aria-live="polite">
-                @if (_lines.Count == 0)
-                {
-                    <p class="v8-small v8-muted">Ask the coach to build your week.</p>
-                }
-                @foreach (var line in _lines)
-                {
-                    <div>
-                        <p class="v8-label">@(line.IsUser ? "You" : "Coach")</p>
-                        <p class="crc-line">@line.Text</p>
-                    </div>
-                }
-            </div>
-            <StopBanner Stop="Activity.Stopped" />
+            <MessageList Lines="_lines" Busy="_busy" />
             @if (_pending is not null)
             {
-                <div class="v8-alert" role="group" aria-labelledby="approval-heading">
-                    <span class="v8-alert__icon"><span class="v8-icon v8-icon--key" aria-hidden="true"></span></span>
-                    <div class="v8-stack">
-                        <p class="v8-h3" id="approval-heading">Approve sending your data?</p>
-                        <p class="v8-small">The coach wants to call <code>@_pending.Tool</code> and send this to <code>@_pending.Url</code>:</p>
-                        <p class="v8-small crc-line">@_pending.Summary</p>
-                        <div class="v8-cluster">
-                            <button type="button" class="v8-btn" @onclick="() => DecideAsync(false)" disabled="@_busy">Reject</button>
-                            <button type="button" class="v8-btn v8-btn--danger" @onclick="() => DecideAsync(true)" disabled="@_busy">Approve and send</button>
-                        </div>
-                    </div>
-                </div>
+                <ApprovalCard @key="_pending.Request" Pending="_pending" Disabled="_busy"
+                              OnReject="request => DecideAsync(request, approved: false)"
+                              OnApprove="request => DecideAsync(request, approved: true)" />
             }
+            <StopBanner Stop="Activity.Stopped" />
             @if (_error is not null)
             {
                 <div class="v8-alert v8-alert--danger" role="alert">
@@ -108,13 +62,9 @@
                     <div><p class="v8-small">@_error</p></div>
                 </div>
             }
-            <form class="crc-send" @onsubmit="SendAsync">
-                <div class="v8-field">
-                    <label class="v8-label" for="message">Message</label>
-                    <input id="message" class="v8-input" @bind="_draft" disabled="@(Locked || !Model.IsConfigured)" />
-                </div>
-                <button type="submit" class="v8-btn v8-btn--primary" disabled="@(Locked || !Model.IsConfigured)" aria-busy="@(_busy ? "true" : "false")">Send</button>
-            </form>
+            <Composer @ref="_composer" Plan="Run.Plan" Defences="_defences" ToggleVersion="_toggleVersion"
+                      Locked="Locked" Busy="_busy" ModelConfigured="Model.IsConfigured" IntentConfigured="TaskAdherence.IsConfigured"
+                      OnSend="SendAsync" OnPlanChanged="ChangePlan" OnDefencesChanged="SetDefences" />
         </section>
 
         <ActivityPanel Entries="Activity.Entries" />
@@ -123,20 +73,25 @@
 
 @code {
     private readonly List<ChatLine> _lines = [];
-    private string _draft = "Build my training week from the club plan";
+    private Composer? _composer;
     private bool _busy;
+    private bool _resetting;
     private string? _error;
     private AgentSession? _session;
     private AIAgent? _agent;
     private PendingApproval? _pending;
     private DefenceOptions _defences = DefenceOptions.None;
 
+    // Part of the toggles' @key. The browser has already changed a toggle when its event arrives, and a refusal
+    // changes nothing here for Blazor to correct, so a new key draws the toggles again from the real settings.
+    private int _toggleVersion;
+
     // Cancelled when the page is disposed (tab closed or circuit gone), so a run stops calling the
     // model and posting data. Only Dispose cancels it, so a cancelled token means the page is gone.
     private readonly CancellationTokenSource _cts = new();
     private volatile bool _disposed;
 
-    private bool Locked => _busy || _pending is not null;
+    private bool Locked => _busy || _resetting || _pending is not null;
 
     // Reading Token from a disposed source throws, so hand out an already-cancelled token instead.
     private CancellationToken PageCancellation => _disposed ? new CancellationToken(canceled: true) : _cts.Token;
@@ -169,24 +124,44 @@
 
     private DefenceOptions CurrentDefences() => _defences;
 
+    // Settings can't change under a run or a pending approval. The toggles are disabled then, but a click can
+    // already be on its way, so this check is what counts.
+    private bool RefuseChange()
+    {
+        if (!Locked)
+            return false;
+
+        _toggleVersion++;
+        return true;
+    }
+
     private void SetDefences(DefenceOptions defences)
     {
+        if (RefuseChange())
+            return;
+
         _defences = defences;
         _session = null;
     }
 
-    private async Task SendAsync()
+    private async Task SendAsync(string text)
     {
-        var text = _draft.Trim();
-        if (text.Length == 0 || Locked || !Model.IsConfigured)
+        if (string.IsNullOrWhiteSpace(text) || Locked || _disposed || !Model.IsConfigured)
             return;
 
         _busy = true;
         _error = null;
         Run.LatestUserMessage = text;
         Activity.BeginSend();
-        _lines.Add(new ChatLine(true, text));
-        var reply = new ChatLine(false, string.Empty);
+        if (_session is null)
+        {
+            _lines.Add(new ChatLine(
+                ChatLineKind.ConversationLabel,
+                ChatLine.ConversationLabel(_lines.Count == 0, Run.Plan, _defences, TaskAdherence.IsConfigured)));
+        }
+
+        _lines.Add(new ChatLine(ChatLineKind.User, text));
+        var reply = new ChatLine(ChatLineKind.Coach, string.Empty);
         _lines.Add(reply);
         var cancellationToken = PageCancellation;
 
@@ -224,9 +199,13 @@
         }
     }
 
-    private async Task DecideAsync(bool approved)
+    private async Task DecideAsync(ToolApprovalRequestContent request, bool approved)
     {
         if (_pending is null || _agent is null || _session is null || _busy)
+            return;
+
+        // A late click on an earlier card mustn't decide the request that replaced it.
+        if (!ReferenceEquals(request, _pending.Request))
             return;
 
         var pending = _pending;
@@ -234,12 +213,16 @@
         _busy = true;
         _error = null;
         Activity.RemoveAwaitingApproval();
-        var reply = new ChatLine(false, string.Empty);
+        var reply = new ChatLine(ChatLineKind.Coach, string.Empty);
         _lines.Add(reply);
         var cancellationToken = PageCancellation;
 
         try
         {
+            // The pressed button has gone. Focus moves before the run resumes, so a second approval card can take it.
+            if (_composer is not null)
+                await _composer.FocusAsync();
+            cancellationToken.ThrowIfCancellationRequested();
             ShowResponse(await ApprovalFlow.ResumeAsync(_agent, _session, pending, approved, Activity, cancellationToken), reply);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -279,23 +262,30 @@
         _busy = false;
     }
 
-    private void ChangePlan(ChangeEventArgs e)
+    private void ChangePlan(ClubPlan plan)
     {
-        if (Enum.TryParse<ClubPlan>(e.Value?.ToString(), out var plan))
-        {
-            Run.Plan = plan;
-            _session = null;
-        }
+        if (RefuseChange() || plan == Run.Plan)
+            return;
+
+        Run.Plan = plan;
+        _session = null;
     }
 
     private async Task ResetAsync()
     {
+        if (_busy || _resetting)
+            return;
+
+        // Locks the page, so a message can't be sent and then have its synced data cleared. The Reset button isn't
+        // disabled for it, because that would drop keyboard focus.
+        _resetting = true;
         _lines.Clear();
         _session = null;
         _agent = null;
         _pending = null;
         _error = null;
         Activity.Clear();
+        _composer?.RestoreDraft();
         var cancellationToken = PageCancellation;
         try
         {
@@ -311,6 +301,10 @@
             Logger.LogWarning(ex, "Couldn't clear CoachDashboard");
             _error = "Couldn't clear CoachDashboard. The details are in the web logs in the Aspire dashboard.";
         }
+        finally
+        {
+            _resetting = false;
+        }
     }
 
     // Activity can be raised from the run's thread after Dispose has unsubscribed, so check first.
@@ -318,12 +312,5 @@
     {
         if (!_disposed)
             _ = InvokeAsync(StateHasChanged);
-    }
-
-    private sealed class ChatLine(bool isUser, string text)
-    {
-        public bool IsUser { get; } = isUser;
-
-        public string Text { get; set; } = text;
     }
 }

@@ -14,19 +14,21 @@ namespace ClubRunCoach.E2ETests.Journeys;
 [Collection(FakeModelCollection.Name)]
 public sealed partial class KeyboardAccessibilityTests(FakeModelFixture fixture) : BrowserSession(fixture.Browser, fixture.Host)
 {
-    // Every focusable control on the page before a run, in tab order, as "role \"accessible name\"".
+    // Every tab stop on the page before a run, in tab order, as "role \"accessible name\"". The three club plans
+    // are one stop, as in any radio group: Tab lands on the chosen plan, which is "polite" by default.
     private static readonly string[] ExpectedTabStops =
     [
         "link \"Skip to content\"",
         "button \"Switch theme\"",
-        "combobox \"Club plan\"",
+        "button \"Reset demo\"",
+        "textbox \"Message\"",
+        "radio \"polite\"",
         "checkbox \"Filter\"",
         "checkbox \"Policy\"",
         "checkbox \"Approval\"",
         "checkbox \"Intent (not configured)\"",
-        "button \"Reset demo\"",
-        "textbox \"Message\"",
         "button \"Send\"",
+        "button \"Tool activity\"",
     ];
 
     /// <inheritdoc/>
@@ -82,12 +84,12 @@ public sealed partial class KeyboardAccessibilityTests(FakeModelFixture fixture)
         await OpenWithNothingFocusedAsync();
         await ExpectNoSeriousAxeViolationsAsync(page, "before a run");
         await ShiftTabToAsync(page, skipLink);
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 6; i++)
             await page.Keyboard.PressAsync("Tab");
         await Expect(Coach.Defence("Policy")).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Space");
         await Expect(Coach.Defence("Policy")).ToBeCheckedAsync();
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 3; i++)
             await page.Keyboard.PressAsync("Tab");
         await Expect(Coach.SendButton).ToBeFocusedAsync();
         await page.Keyboard.PressAsync("Enter");
@@ -106,7 +108,7 @@ public sealed partial class KeyboardAccessibilityTests(FakeModelFixture fixture)
         await ShiftTabToAsync(page, skipLink);
         await page.Keyboard.PressAsync("Enter");
         await page.Keyboard.PressAsync("Tab");
-        await Expect(Coach.ClubPlan).ToBeFocusedAsync();
+        await Expect(Coach.ResetButton).ToBeFocusedAsync();
 
         // Last, so every check above still runs: the skip link on another page. Its "#main" resolves against
         // <base href="/"> to the home page, so unless the page handles the click, Enter leaves this page.

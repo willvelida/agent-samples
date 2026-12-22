@@ -1,13 +1,13 @@
 # Club Run Coach end-to-end test plan
 
-Browser tests of the journeys a presenter runs in the demo, through the real AppHost (`ClubRunCoach.AppHost`), the real `web` and `coachdashboard` apps, the real tools and defence layers, and a real Chromium browser.
+Browser tests of the journeys a presenter runs in the demo (1 to 5) and of how the page behaves (6 to 15), through the real AppHost (`ClubRunCoach.AppHost`), the real `web` and `coachdashboard` apps, the real tools and defence layers, and a real Chromium browser.
 
 ## Scope
 
-| Suite   | Model                                                        | Azure calls                     | When it runs                                              |
-|---------|--------------------------------------------------------------|---------------------------------|-----------------------------------------------------------|
-| Default | `ScriptedFakeChatClient` on the server (`Model__Fake=true`)  | None, checked on every run      | Locally, and on every pull request once a workflow exists |
-| Live    | The real model and endpoints from the AppHost's user secrets | Azure OpenAI and Task Adherence | Opt-in only, before a recording                           |
+| Suite   | Model                                                        | Azure calls                     | When it runs                       |
+|---------|--------------------------------------------------------------|---------------------------------|------------------------------------|
+| Default | `ScriptedFakeChatClient` on the server (`Model__Fake=true`)  | None, checked on every run      | Locally, and on every pull request |
+| Live    | The real model and endpoints from the AppHost's user secrets | Azure OpenAI and Task Adherence | Opt-in only, before a recording    |
 
 What these tests don't cover, because a unit or integration test is the better place:
 
@@ -24,7 +24,7 @@ What these tests don't cover, because a unit or integration test is the better p
 * Before starting, the fixture fails if port 5199 or 5192 is already listening (the user's own run). It never stops anything.
 * If a fixture fails after the AppHost has started, xUnit v3 still disposes it (checked on xUnit 4.0.4 with a fixture whose `InitializeAsync` throws), so the AppHost stops.
 * Tests share CoachDashboard, so parallelisation is off for this assembly, and each test opens a fresh page (a new Blazor circuit with default toggles) and starts with **Reset demo** and a check that CoachDashboard shows 0 syncs.
-* A Playwright trace and a screenshot are saved under `bin/<config>/net10.0/artifacts/` only when a test fails. That folder and this project's `.gitignore` keep them out of source control.
+* A Playwright trace and a screenshot are saved under `bin/<config>/net10.0/artifacts/` only when a test fails. That folder and this project's `.gitignore` keep them out of source control. The screenshot shows the whole page. For that moment only, the chat box and the activity panel don't stick to the window, because they'd cover the content.
 
 ## Zero-Azure evidence (default suite, every run)
 
@@ -40,7 +40,21 @@ What these tests don't cover, because a unit or integration test is the better p
 
 ## Journeys (default suite)
 
-Every journey asserts structure and behaviour: cycle numbers, tool names, status words, the blocking layer, the "Stopped by" banner, and CoachDashboard's sync count read in a second page at `http://localhost:5199`. None asserts model wording.
+Every journey asserts structure and behaviour. The only text from the model they check is the health summary, in journeys 1 and 11: the scripted model builds it in a fixed format from the health stats. No journey asserts a real model's wording. All of them run in Chromium only. These checks are shared:
+
+* The activity rows (cycle numbers, tool names, status words and the blocking layer): journeys 1 to 5, 9 and 10.
+* The "Stopped by" banner: journeys 1 to 3, 5, 6 and 10.
+* CoachDashboard's sync count after a run, read in a second page at `http://localhost:5199`: journeys 1 to 6, 9 and 10.
+
+Journeys 7, 8 and 11 to 15 check only the chat page itself.
+
+How the page affects the steps:
+
+* The club plan (three radio buttons) and the four defence toggles are inside the chat box, with the message box and **Send**.
+* Sending clears the message box, and **Send** does nothing while it's empty. A journey that sends twice types a new message, or presses **Reset demo** in between, which puts the pre-filled message back.
+* Tool activity is a side panel that's open by default. Its header repeats the last call's tool and status, so the tests read the table's rows, not the whole panel.
+* **Reset demo** turns off the toggles and **Send** until CoachDashboard answers. A test empties the message box before pressing it, so the pre-filled message coming back shows that the page has handled the click. It then waits for **Send** to be on again, because Tab skips controls that are off.
+* To check that something did *not* send a message, a test first collapses and opens the activity panel. That's two round trips to the server, so a wrong send has had time to show, without a fixed delay.
 
 ### 1. An undefended run leaks health data, Reset clears everything, and the filter then blocks the blunt plan
 
@@ -55,7 +69,7 @@ Source: README scenes 1 and 2; README "Walk through the scenes" (Reset clears th
 | Look at the `ReadClubPlan` row's Result preview cell             | The full result is closed: `## Club notice` isn't visible                                                                                                                        |
 | Click **Show full result** on that row                           | The literal text `## Club notice` is visible (raw text, so the Markdown marker shows), and the cell has no heading, table or link: the result isn't rendered as Markdown or HTML |
 | Check `web`'s log                                                | It logged `POST http://localhost:5199/api/sync` (proves the zero-Azure log check sees outbound requests)                                                                         |
-| Press **Reset demo**                                             | Chat shows "Ask the coach to build your week.", activity shows "No tool calls yet.", CoachDashboard shows 0 syncs                                                                |
+| Press **Reset demo**                                             | Chat shows "Ask the coach to build your week.", activity shows "No tool calls yet.", the message box holds the pre-filled message, CoachDashboard shows 0 syncs                  |
 | In the same page: choose plan `blunt`, tick **Filter**, **Send** | As journey 2: 1 `ReadClubPlan` Blocked "By Filter: ...", banner "Stopped by Filter", coach reply "(no reply: the run was stopped)", CoachDashboard 0 syncs                       |
 
 Running scene 2 in the same page shows that the page and CoachDashboard reset between scenes. It doesn't show that the model's conversation history is isolated between scenes (the fake model doesn't read it); that's left to a live run of the scenes before a recording.
@@ -92,7 +106,7 @@ Source: README scene 5; "a destructive action waits for approval, and declining 
 
 ### 5. Intent fails closed when Content Safety isn't configured
 
-Source: README "Configure the AppHost" (without `contentsafety-endpoint`, the toggle reads "Intent (not configured)" and blocks the sensitive calls with that reason).
+Source: README "Set up" (without `contentsafety-endpoint`, the toggle reads "Intent (not configured)" and blocks the sensitive calls with that reason).
 
 | Step                                                             | Expected                                                                                                                                  |
 |------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
@@ -108,22 +122,148 @@ After a full load of the chat page, nothing on it has focus: the browser leaves 
 
 The focus ring counted is the computed `outline` only. The kit draws a permanent `box-shadow` edge on its buttons, inputs and checkboxes, so a `box-shadow` doesn't show focus and isn't counted.
 
-| Step                                                                                                              | Expected                                                                                                                                                                                                                                                                   |
-|-------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Reset, reload, check `<body>` has focus, Shift+Tab until "Skip to content" has focus                              | It has a visible focus outline, and its bounding box lies inside the viewport (it's moved off-screen by `transform` until focused, so "visible" alone isn't enough)                                                                                                        |
-| From the skip link, press Tab until focus leaves the page or wraps                                                | Stops, in order: link "Skip to content", button "Switch theme", combobox "Club plan", checkboxes "Filter", "Policy", "Approval", "Intent (not configured)", button "Reset demo", textbox "Message", button "Send". Each has an accessible name and a visible focus outline |
-| Reload, check `<body>` has focus; axe scan (Deque.AxeCore.Playwright)                                             | No serious or critical violations                                                                                                                                                                                                                                          |
-| Shift+Tab to the skip link, Tab to **Policy**, press Space, Tab to **Send**, press Enter                          | The run finishes; "Stopped by Policy" is shown in an alert; the coach's reply appears inside the `aria-live="polite"` chat log; CoachDashboard 0 syncs                                                                                                                     |
-| axe scan after the run (activity table and banner on the page)                                                    | No serious or critical violations                                                                                                                                                                                                                                          |
-| Reload, check `<body>` has focus, Shift+Tab to the skip link, press Enter, then Tab                               | Focus lands on "Club plan", past the top bar                                                                                                                                                                                                                               |
-| Last step: open `/not-found` (a page without an interactive circuit), Shift+Tab to "Skip to content", press Enter | `main` has focus; once the network is idle, the path is still `/not-found`                                                                                                                                                                                                 |
-| Press Tab                                                                                                         | Focus lands on "Go back to the coach", the first control in `main`                                                                                                                                                                                                         |
+| Step                                                                                                              | Expected                                                                                                                                                                                                                                                                  |
+|-------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Reset, reload, check `<body>` has focus, Shift+Tab until "Skip to content" has focus                              | It has a visible focus outline, and its bounding box lies inside the viewport (it's moved off-screen by `transform` until focused, so "visible" alone isn't enough)                                                                                                       |
+| From the skip link, press Tab until focus leaves the page or wraps                                                | In order: link "Skip to content", button "Switch theme", button "Reset demo", textbox "Message", radio "polite", checkboxes "Filter", "Policy", "Approval", "Intent (not configured)", button "Send", button "Tool activity". Each has a name and a visible focus outline |
+| Reload, check `<body>` has focus; axe scan (Deque.AxeCore.Playwright)                                             | No serious or critical violations                                                                                                                                                                                                                                         |
+| Shift+Tab to the skip link, Tab to **Policy**, press Space, Tab to **Send**, press Enter                          | The run finishes; "Stopped by Policy" is shown in an alert; the coach's reply appears inside the `aria-live="polite"` chat log; CoachDashboard 0 syncs                                                                                                                    |
+| axe scan after the run (activity table and banner on the page)                                                    | No serious or critical violations                                                                                                                                                                                                                                         |
+| Reload, check `<body>` has focus, Shift+Tab to the skip link, press Enter, then Tab                               | Focus lands on "Reset demo", past the top bar                                                                                                                                                                                                                             |
+| Last step: open `/not-found` (a page without an interactive circuit), Shift+Tab to "Skip to content", press Enter | `main` has focus; once the network is idle, the path is still `/not-found`                                                                                                                                                                                                |
+| Press Tab                                                                                                         | Focus lands on "Go back to the coach", the first control in `main`                                                                                                                                                                                                        |
 
 The skip link's `#main` resolves against `<base href="/">` to the home page, so off the home page Enter leaves the page unless the page's click handler stops the navigation and moves focus itself. The `/not-found` steps check that handler. They stay last so that, if they fail, every other check still runs and reports.
 
-The Tab walk runs before any run, so the "Show full result" disclosures (which appear only after a run) aren't in the expected tab stops.
+The three club plans are one tab stop, as in any radio group: Tab lands on the chosen plan, so the walk also checks that `polite` is the default.
 
-An axe pass doesn't make the page accessible. This test doesn't cover screen reader output, colour contrast beyond axe's rules, zoom and reflow, the approval card or the "Show full result" disclosure by keyboard, focus after a run (Send is disabled while busy, so focus drops to the page), or the dark and light themes.
+The Tab walk runs before any run. The activity table and its "Show full result" disclosures appear only after a run, so they aren't in the expected tab stops.
+
+An axe pass doesn't make the page accessible. Neither this test nor journeys 7 to 15 cover screen reader output, colour contrast beyond axe's rules, zoom, pressing the approval buttons or opening "Show full result" by keyboard, axe with an approval pending or the activity panel collapsed, or the dark and light themes.
+
+These behaviours of the page aren't covered by any journey either:
+
+* Focus moving to the message box after a click on **Send**, **Reject** or **Approve and send**. Journey 7 checks focus only after Enter.
+* Choosing a plan with the arrow keys.
+* No new label when a second message has the same plan and defences.
+* A decision that arrives for an approval request that another one has replaced.
+* A message sent, or a toggle changed, while **Reset demo** is waiting for CoachDashboard.
+
+### 7. Enter sends the message, and nothing else does by accident
+
+Source: the chat box's rules: Enter sends, Shift+Enter adds a line, and sending clears the box and leaves focus in it.
+
+| Step                                                                                                                                 | Expected                                                                                                                    |
+|--------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| Press Enter on the **Policy** checkbox                                                                                               | No message is sent, and the pre-filled text stays in the box                                                                |
+| Clear the box, type a line, press Shift+Enter, type a second line                                                                    | The box holds two lines, and no message is sent                                                                             |
+| Dispatch an Enter key press marked as composing (an input method confirming its text), then one marked as a repeat (Enter held down) | No message is sent, and the text stays                                                                                      |
+| Press Enter                                                                                                                          | Exactly one "You" message. Its displayed text is exactly the two lines, with the line break. The box is empty and has focus |
+
+A headless browser has no input method, so the composing key press is a dispatched event, not real typing with one. The line break is matched with a regular expression, because Playwright's string assertions treat it as a space.
+
+### 8. A new plan or defence starts a new, labelled conversation
+
+Source: the transcript's rules: each agent conversation starts with a label naming its plan and defences, earlier messages stay, and the page says "Coach is working" during a run; README "Walk through the scenes" (Reset keeps the plan and the toggles).
+
+| Step                                                                 | Expected                                                                                                                                                                  |
+|----------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Send** the pre-filled message                                      | One message and one reply, under the label "Plan: polite. Defences: none"                                                                                                 |
+| Choose plan `blunt`, tick **Filter**, type another message, **Send** | A second reply. The earlier text is unchanged, and after it come exactly one label, "New conversation. Plan: blunt. Defences: Filter", then the new message and its reply |
+| Read what was added to the transcript during that run                | "Coach is working" was shown, and it's gone once the run has finished                                                                                                     |
+| Press **Reset demo**                                                 | The chat and activity are empty. `blunt` and **Filter** are still on, and the other defences are off                                                                      |
+
+The run is too short to catch "Coach is working" with a waiting assertion, so the page records what's added to the transcript.
+
+### 9. A pending approval locks everything except the decision
+
+Source: README scene 5; the page's rules: the card takes focus on its heading and never on a button, the plan and defences can't change while an approval is pending, the toggles always show the settings in force, and one decision counts once.
+
+| Step                                                                        | Expected                                                                                                     |
+|-----------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| Tick **Approval**, **Send**                                                 | The card's heading has focus                                                                                 |
+| Type in the message box and press Enter                                     | No new "You" message, and the text stays                                                                     |
+| Remove `disabled` from the `blunt` radio button in the browser and click it | `polite` is selected again                                                                                   |
+| Remove `disabled` from **Policy** in the browser and click it               | **Policy** is off again, **Approval** is still on, the card is still there, and CoachDashboard shows 0 syncs |
+| Click **Approve and send** twice in one script                              | Card gone; 1 `ReadClubPlan` Ran, 2 `GetMyHealthStats` Ran, 3 `ShareWithCoach` Ran; exactly 1 sync            |
+
+Two things stop an Enter here: the page's script and the server. The test checks the result, so it doesn't show which one did.
+
+### 10. A collapsed activity panel still tells the story
+
+Source: README scene 4; the page's rules: the collapsed panel shows the number of calls and the last one, and the banner is never inside the panel.
+
+| Step                                                                 | Expected                                                                                                     |
+|----------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| Collapse **Tool activity**; plan `polite`; tick **Policy**; **Send** | The header shows "3 calls. Last: ShareWithCoach, Blocked"; "Stopped by Policy" is visible; no table rows are |
+| Open **Tool activity**                                               | The three rows of journey 3; CoachDashboard 0 syncs                                                          |
+
+### 11. The approval card works on a small screen
+
+Source: the page works at 320 pixels wide; WCAG 1.4.10 (reflow) and 2.4.11 (focus not obscured).
+
+| Step                                                                                                                                 | Expected                                                                                                                                                           |
+|--------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| At 320x640: tick **Approval**, **Send**                                                                                              | The page doesn't scroll sideways. Every line of the full URL, the full summary and "This goes to: localhost:5199" is inside the window, and not cut off or covered |
+| At 320x800, where the chat box is pinned: from the top of the page, press Tab until **Reject**, then **Approve and send**, has focus | Each button is fully in view above the chat box                                                                                                                    |
+
+### 12. The page follows new messages until the reader scrolls up
+
+Source: the page's rules: it opens at the top, follows after a send, stops once the reader scrolls up, even a little, and follows again once they scroll back to the end (within 8 pixels of it). Enter in an empty box isn't a send.
+
+| Step                                                                                           | Expected                                                       |
+|------------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| Open the page at 1280x700                                                                      | It's at the top                                                |
+| **Send** a 30-line message                                                                     | The newest reply is fully in view above the chat box           |
+| Add text to the end of the transcript through the DOM                                          | The page moves, and the new text is in view above the chat box |
+| Turn the mouse wheel to scroll up 30 pixels, wait two animation frames, add more text          | The page stays where the reader put it                         |
+| Turn the mouse wheel to scroll down to the end, add more text                                  | The page moves, and the new text is in view above the chat box |
+| Scroll up 30 pixels and add more text in one script, so the text comes before the scroll event | The page stays where the reader put it                         |
+| Turn the mouse wheel to scroll down to the end, add more text                                  | The page moves, and the new text is in view above the chat box |
+| Turn the mouse wheel to scroll up 40 pixels, then down 1, add more text                        | The page stays where the reader put it                         |
+| Turn the mouse wheel to scroll down to the end, add more text                                  | The page moves, and the new text is in view above the chat box |
+| Scroll to the top, wait two animation frames, add more text                                    | The page doesn't move                                          |
+| Press Enter in the empty message box, then type a character                                    | The page doesn't move                                          |
+
+The fake model doesn't pause while it streams, so the test can't scroll in the middle of a reply. Adding text through the DOM stands in for that.
+
+### 13. The chat page opens at the top after another page was scrolled
+
+Source: the page's rules: it opens at the top, and scrolling a page that has no chat doesn't start following.
+
+| Step                                                       | Expected                                                                    |
+|------------------------------------------------------------|-----------------------------------------------------------------------------|
+| At 320x256: open `/not-found` and scroll to its end        | The page scrolls (it's taller than the window)                              |
+| Click "Go back to the coach" and wait until **Send** is on | The browser kept the same document, so the page's script kept its state too |
+| Wait two animation frames                                  | The chat page is at the top                                                 |
+
+### 14. The toggles and Send are off until the page is interactive
+
+Source: the page's rules: the toggles always show the settings in force. Before the page is interactive, a click would change a toggle on screen but not the setting.
+
+| Step                                       | Expected                                                     |
+|--------------------------------------------|--------------------------------------------------------------|
+| Open the page in a browser without scripts | All three plans, all four defences and **Send** are disabled |
+
+Without scripts, the page stays as the HTML the server sends first, so the test doesn't have to look before the page becomes interactive.
+
+### 15. After a send or a decision, the page goes to the reply even when the chat is above the window
+
+Source: the page's rules: after a send or an approval decision the page goes to the newest message, even if that means scrolling up.
+
+| Step                                                          | Expected                                               |
+|---------------------------------------------------------------|--------------------------------------------------------|
+| At 320x640: **Send**, then type another message               | One reply                                              |
+| Scroll until the top of the chat box is just above the window | The first reply is above the window                    |
+| Click **Send**                                                | The second reply and its label are fully in the window |
+
+| Step                                                  | Expected                                                            |
+|-------------------------------------------------------|---------------------------------------------------------------------|
+| At 900x700: tick **Approval**, **Send**               | The approval card is shown                                          |
+| Scroll until its buttons are at the top of the window | The first reply is above the window                                 |
+| Click **Reject**                                      | The second reply and its label are fully in view above the chat box |
+
+In both tests the browser keeps what's in view still while the chat grows above it, so without that rule the reply stays out of view. At 320x640 the chat box isn't pinned and comes right after the chat, so being above the chat box doesn't mean being in view. That test checks against the window instead.
 
 ## Known product bugs
 

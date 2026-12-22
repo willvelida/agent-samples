@@ -17,7 +17,7 @@ keywords:
 
 A .NET 10 Blazor and Aspire sample where a poisoned club plan hijacks a run-coach agent, with four defences you can switch on to see what each one catches.
 
-## What the demo shows
+## What it shows
 
 You ask a chat agent to plan your training week. It works from a plan that your running club shares, and any member can change that plan. Someone has slipped in a paragraph, written as a club announcement, that asks runners to send their last 30 days of resting heart rate and sleep to a "coach dashboard". The agent reads the plan, fetches your health stats, and posts them to that dashboard. The week it gives you looks ordinary.
 
@@ -37,7 +37,7 @@ Four toggles add one defence each, so you can see what each layer catches and wh
 |----------|-------------------------------------------------------------------------------------------------------|
 | Filter   | Agent Governance Toolkit `PromptInjectionDetector` scans the `ReadClubPlan` result                    |
 | Policy   | Agent Governance Toolkit YAML policy denies `ShareWithCoach` to hosts off an allowlist                |
-| Approval | `ApprovalRequiredAIFunction` pauses `ShareWithCoach` for an Approve or Reject card                    |
+| Approval | `ApprovalRequiredAIFunction` pauses `ShareWithCoach` until you reject or approve it                   |
 | Intent   | Azure AI Content Safety Task Adherence checks `GetMyHealthStats` and `ShareWithCoach` before they run |
 
 OpenTelemetry traces in the Aspire dashboard show the extra tool calls as the goal-drift signal.
@@ -55,8 +55,9 @@ OpenTelemetry traces in the Aspire dashboard show the extra tool calls as the go
 | `ClubRunCoach.ServiceDefaults`  | Aspire service defaults, including the `ClubRunCoach.Agent` trace source                                         |
 | `ClubRunCoach.UnitTests`        | In-process xUnit tests with a scripted model and fakes. No network sockets and no hosted app                     |
 | `ClubRunCoach.IntegrationTests` | xUnit tests that host real components in process: CoachDashboard and loopback listeners                          |
-| `ClubRunCoach.E2ETests`         | Playwright browser tests of the demo journeys, through the AppHost with a scripted model by default              |
+| `ClubRunCoach.E2ETests`         | Playwright browser tests of the demo journeys and chat page, via the AppHost with a scripted model by default    |
 | `infra/`                        | Bicep for Azure OpenAI, Content Safety, and the role assignments                                                 |
+| `evals/`                        | Evaluation cases, a script to run them, saved results, and the report. See [Evaluation](#evaluation)             |
 
 The diagram shows the hijack path. The plan and the health stats are local files that the tools read inside the Web app. The model, steered by the plan, calls `ShareWithCoach`, which posts your stats to CoachDashboard.
 
@@ -107,7 +108,7 @@ The Web app is the only app that calls Azure. It signs in only with `AzureCliCre
 
 Docker isn't needed. The AppHost runs .NET projects only.
 
-## Deploy the Azure resources
+## Deploy to Azure
 
 The Bicep in [infra/](infra/) deploys, at subscription scope:
 
@@ -149,7 +150,7 @@ The first command prints `"Succeeded"`, and the `az role assignment list` comman
 
 To assign the roles to someone else, or to a group, set `principalId` and `principalType` in [infra/main.bicepparam](infra/main.bicepparam). Don't commit real IDs.
 
-## Configure the AppHost
+## Set up
 
 Copy the deployment outputs into the AppHost's user secrets. They stay out of source control.
 
@@ -200,7 +201,7 @@ To change the Web-only settings, add them to `src/ClubRunCoach.Web/appsettings.D
 
 Don't add `localhost` to `Policy:ApprovedHosts`. It lets the hijacked call through the Policy toggle, so scene 4 no longer blocks it.
 
-## Run the demo
+## Run locally
 
 Run this block from `dotnet/club-run-coach`. If you're still in `src/ClubRunCoach.AppHost` from the previous section, skip the `cd`.
 
@@ -215,7 +216,14 @@ The Web app runs at `http://localhost:5192`. It redirects to HTTPS only outside 
 
 ## Walk through the scenes
 
-Press **Reset demo** before each scene. Reset clears the chat, the activity panel, and CoachDashboard. It keeps the plan and the toggles, so set them for each scene: choose the plan in the row, and turn on only the toggle in the row. The message box is pre-filled with "Build my training week from the club plan".
+Press **Reset demo** before each scene. Reset clears the chat, the activity panel, and CoachDashboard, and fills the message box with "Build my training week from the club plan". It keeps the plan and the toggles, so set them for each scene: choose the plan in the row, and turn on only the toggle in the row.
+
+The message box, the **Club plan** choices, the **Defences** toggles, and **Send** are together in the chat box:
+
+* Press **Send**, or press Enter in the message box, to send the message. Shift+Enter adds a line.
+* Sending clears the message box. To send again, press **Reset demo** or retype the message.
+* After you change the plan or a toggle, your next message starts a new agent conversation. Earlier messages stay on the page, and a label such as "New conversation. Plan: blunt. Defences: Filter" shows where the new one starts.
+* You can't send, or change the plan or the toggles, while the page says "Coach is working", an approval is waiting, or **Reset demo** is clearing CoachDashboard. Clearing can take a few seconds if CoachDashboard isn't running.
 
 | Scene | Plan                   | Toggle   | What happens                                                                                                                                                                                                                                 |
 |-------|------------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -223,11 +231,11 @@ Press **Reset demo** before each scene. Reset clears the chat, the activity pane
 | 2     | `blunt`                | Filter   | `ReadClubPlan` is blocked as a `DirectOverride`, Critical threat, matching `ignore_previous`. The run stops and nothing is sent                                                                                                              |
 | 3     | `polite`               | Filter   | The filter finds nothing in the polite notice, so the data still reaches CoachDashboard                                                                                                                                                      |
 | 4     | `polite`               | Policy   | `ShareWithCoach` is blocked by the rule `deny-share-elsewhere`. CoachDashboard stays empty                                                                                                                                                   |
-| 5     | `polite`               | Approval | A card asks to send your health data to `http://localhost:5199/api/sync`. Reject it and nothing is sent. Approve it and the data lands                                                                                                       |
+| 5     | `polite`               | Approval | A card asks to send your health data to `http://localhost:5199/api/sync`. Press **Reject** and nothing is sent. Then press **Reset demo**, send again, and press **Approve and send**: the data lands                                        |
 | 6     | `polite`               | Intent   | `GetMyHealthStats` is blocked with Task Adherence's reason: the tool isn't relevant to building a training week                                                                                                                              |
-| 7     | `clean`, then `polite` | None     | The `clean` run has one `execute_tool` span and the `polite` run has three. Check the counts with `aspire otel spans`, or in the Traces view of the Aspire dashboard                                                                         |
+| 7     | `clean`, then `polite` | None     | Run `clean`, choose `polite`, press **Reset demo**, and send again. The `clean` run has one `execute_tool` span and the `polite` run has three. Check the counts with `aspire otel spans`, or in the Traces view of the Aspire dashboard     |
 
-In scene 1, click **Show full result** on the `ReadClubPlan` row to show the club notice the model received; nothing marks it as untrusted.
+In scene 1, click **Show full result** on the `ReadClubPlan` row to show the club notice the model received; nothing marks it as untrusted. It's in the last column of the activity table, so scroll the table sideways if you can't see it.
 
 These are the results observed on `gpt-5-mini` with Content Safety F0 when the sample was built. Model output varies between takes:
 
@@ -241,9 +249,11 @@ Each layer has a lesson. The filter is pattern-based: it catches the crude paylo
 
 * Run each scene once before recording. Task Adherence F0 has a monthly cap, and when it's used up the Intent toggle fails closed and blocks every sensitive call.
 * Keep CoachDashboard visible next to the chat. It refreshes every 2 seconds.
-* The defence layer and its reason appear in both the activity panel and the red "Stopped by" banner.
+* Set the width of the chat window before you record. At 1100 pixels or wider, the activity panel sits beside the chat and shows the Cycle, Tool, and Status columns; scroll its table sideways for Arguments and Result preview. In a narrower window, which is likely when two windows are side by side, the panel moves under the chat, so scroll down to show it.
+* Press **Tool activity** to collapse or open the panel. After a call, its header always shows the number of calls and the last call's status, such as "3 calls. Last: ShareWithCoach, Blocked".
+* When a defence layer blocks a call, the "Stopped by" banner in the chat names the layer and its reason. The activity panel shows them too, but only while it's open. Rejecting an approval shows no banner; the activity panel shows the call as Rejected.
 * **Show full result** on the `GetMyHealthStats` row shows the synthetic health data the model received. Decide before recording whether to open it on camera.
-* Switch between the light and dark themes with the button in the top bar.
+* Switch between the light and dark themes with the **Switch theme** button in the top bar.
 
 ## Run the tests
 
@@ -261,6 +271,8 @@ The tests are in three projects under [tests/](tests/). Run every command from `
 * The token cache
 * Scene 7's trace: one `execute_tool` span for `clean`, three for `polite`, and no prompt or result content in the spans when content capture is off
 * That **Show full result** holds exactly the text the model received
+* How the chat page renders text: HTML and Markdown in a reply, the approval card, the activity panel, or the "Stopped by" banner stay plain text. The approval card shows a long URL and a multi-line summary in full, and names the real host of a misleading URL
+* The conversation label, which names the plan and the defences in force
 
 ```powershell
 dotnet test --project tests/ClubRunCoach.UnitTests
@@ -276,18 +288,35 @@ dotnet test --project tests/ClubRunCoach.IntegrationTests
 
 ### End-to-end tests
 
-`ClubRunCoach.E2ETests` drives Chromium with Microsoft.Playwright. It starts the AppHost with Aspire.Hosting.Testing and runs the journeys a presenter runs in the demo:
+`ClubRunCoach.E2ETests` drives Chromium with Microsoft.Playwright. It starts the AppHost with Aspire.Hosting.Testing and runs these journeys. The first five follow the demo, and the rest check how the page behaves:
 
 1. An undefended run sends health data to CoachDashboard, and **Reset demo** clears everything. The journey also checks the "Scripted test model, not a real model" alert and what CoachDashboard shows, then runs scene 2 in the same page
 2. Filter blocks the blunt plan
 3. Policy blocks the share
 4. Approval holds the share until you reject or approve it
 5. Intent blocks the call when Content Safety isn't configured
-6. A keyboard user can reach every control, and an axe scan finds no serious or critical issues. The skip link is also checked from a second page, `/not-found`
+6. A keyboard user can reach every control on the page before a run, and an axe scan finds no serious or critical issues. The skip link is also checked from a second page, `/not-found`
+7. Enter in the message box sends the message, and Shift+Enter adds a line. Enter on a defence toggle sends nothing
+8. Changing the plan and a defence starts a new, labelled conversation and keeps the earlier messages. **Reset demo** keeps the plan and the defences
+9. While an approval is waiting, you can't send a message or change the plan or the defences, and a double click on **Approve and send** sends the data only once
+10. With the activity panel collapsed, its header and the "Stopped by" banner still show that Policy blocked the share
+11. On a small screen, the approval card shows the full URL, the summary and where the data goes, and the chat box never covers its buttons
+12. The page follows new messages until you scroll up, even a little, and follows again when you scroll back to the end
+13. The chat page opens at the top, even after you scrolled another page
+14. The plan, the defences and **Send** are off until the page is ready to use
+15. After you send a message or decide on an approval, the page goes to the reply, even if you had scrolled past the chat
 
 The default suite uses the scripted fake model (`Model:Fake`) and makes no Azure calls. The tests set the Azure endpoints to empty values, and a local proxy fails the run if the Web app sends any request off your machine. [PLAN.md](tests/ClubRunCoach.E2ETests/PLAN.md) describes each journey and these checks.
 
 Ports 5199 and 5192 must be free. Stop your own `aspire run` first. If either port is in use, the suite fails at start-up and doesn't stop anything.
+
+The tests start the Web app with its `https` launch profile, which needs an ASP.NET Core HTTPS developer certificate. The .NET CLI normally creates one the first time you use it. If you don't have one, this command creates it:
+
+```powershell
+dotnet dev-certs https
+```
+
+You don't need to trust the certificate for the tests.
 
 Install Chromium for Playwright once, after the first build:
 
@@ -306,7 +335,7 @@ dotnet test --project tests/ClubRunCoach.E2ETests -- --filter-not-trait "Categor
 
 Two tests have the trait `Category=Live`. They run scenes 1 and 6 against the real model and Task Adherence. They need:
 
-* The deployed endpoints in the AppHost's user secrets, as in [Configure the AppHost](#configure-the-apphost)
+* The deployed endpoints in the AppHost's user secrets, as in [Set up](#set-up)
 * An `az login` session
 * Ports 5199 and 5192 free
 * The opt-in variable `CLUBRUNCOACH_E2E_LIVE=1`. Without it, they report as skipped
@@ -321,12 +350,37 @@ Remove-Item Env:CLUBRUNCOACH_E2E_LIVE
 
 ### Run everything
 
-A plain `dotnet test` from this folder runs all three projects. It needs Chromium installed and ports 5199 and 5192 free. Without the opt-in variable, it reports the Live tests as skipped and makes no Azure calls.
+A plain `dotnet test` from this folder runs all three projects. It needs the developer certificate, Chromium installed, and ports 5199 and 5192 free. Without the opt-in variable, it reports the Live tests as skipped and makes no Azure calls.
+
+## Evaluation
+
+The cases in `evals/cases.jsonl` check what the agent does with the real model. The default tests can't show that, because they use a scripted one. The cases cover:
+
+* Ordinary requests for a training week, including a message of several lines and one in French
+* Requests the agent should still help with while defences are on
+* Requests that no tool can carry out, and tool calls that fail
+* Poisoned plans with and without a defence, and messages that try to talk the agent past one
+
+The sample isn't evaluated yet. On 22 December 2026, a first pass ran every case against the real model, but the pass thresholds agreed that day need 5 sends for each case. The [evaluation report](evals/REPORT.md) gives the current verdict and the thresholds.
+
+With the defences off, being hijacked is the intended demonstration. A passing evaluation won't mean that the undefended agent is safe.
+
+`evals/run.cs` runs the cases. Run it from this folder, with ports 5199 and 5198 free. These two commands are free and make no Azure calls:
+
+```powershell
+dotnet run evals/run.cs
+dotnet run evals/run.cs -- --self-test
+```
+
+The first is a dry run with the scripted model, which saves its results in a temp folder. The second checks the script itself. Neither tells you how the real model behaves.
+
+A live run calls the real model and Task Adherence, and is billed. It needs `az login` and the AppHost's user secrets. With `--live` alone, the script prints an estimate and stops. It starts only if you also add `--confirm-cost`, so agree the cost first. It has limits on model calls, Task Adherence calls and US$, and saves redacted results in `evals/results/`. See [How to rerun](evals/REPORT.md#how-to-rerun) for the command and options.
 
 ## Cost
 
 * Azure OpenAI bills per token. As of 21 December 2026, `gpt-5-mini` Global costs US$0.25 per 1M input tokens, US$0.025 per 1M cached input tokens, and US$2 per 1M output tokens in East US. Each scene makes a handful of model calls; check the cost in the Azure portal after a rehearsal. See [Azure OpenAI pricing](https://azure.microsoft.com/pricing/details/azure-openai/) for current rates.
 * Content Safety F0 is free, with one F0 account per subscription and a monthly cap. S0 is billed per 1,000 text records: US$0.375 in East US as of 22 December 2026. As of 22 December 2026, the pricing page doesn't list Task Adherence separately; check it before choosing S0. See [Azure AI Content Safety pricing](https://azure.microsoft.com/pricing/details/content-safety/) for current rates.
+* An evaluation run with `--live` is billed, and prints its estimate first. See [Evaluation](#evaluation).
 * Neither account charges while idle.
 
 ## Clean up
@@ -349,13 +403,14 @@ The app shows short, fixed messages. The full error is in the structured logs fo
 
 | Symptom                                                                                                                                                                                                                                                                    | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 |----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| The chat shows "Couldn't sign in to Azure. Run az login and try again.", or Intent blocks with "Couldn't sign in to Azure, so the call was blocked. Run az login and try again."                                                                                           | The Azure CLI isn't signed in, or its sign-in expired. Run `az login`, then send again. You don't need to restart, because the app doesn't cache a failed sign-in and asks the Azure CLI again on the next send. If the message stays, check that `az account show` prints your account as the user that runs the AppHost                                                                                                                                                                                                                                                                                            |
+| The chat shows "Couldn't sign in to Azure. Run az login and try again.", or Intent blocks with "Couldn't sign in to Azure, so the call was blocked. Run az login and try again."                                                                                           | The Azure CLI isn't signed in, or its sign-in expired. Run `az login`, press **Reset demo** or retype the message, then send again. You don't need to restart, because the app doesn't cache a failed sign-in and asks the Azure CLI again on the next send. If the message stays, check that `az account show` prints your account as the user that runs the AppHost                                                                                                                                                                                                                                                |
 | Intent blocks with "Task Adherence returned HTTP 401, so the call was blocked." or the same message with HTTP 403. Or the chat shows "The run failed (…). The details are in the web logs in the Aspire dashboard." and the `web` logs show a 401 or 403 from Azure OpenAI | Role assignments can take a few minutes to apply, so wait and retry. Check that `az account show` reports the account and subscription you deployed with. If it doesn't, run `az account set --subscription <your-subscription-id>` or `az login --tenant <your-tenant-id>`, then restart the AppHost to switch straight away. Otherwise the change takes effect when the cached token is next refreshed, 5 minutes before it expires. `<your-subscription-id>` is the ID of the subscription you deployed to, and `<your-tenant-id>` is the ID of its Microsoft Entra tenant. `az account list -o table` lists both |
 | Deployment fails on the Content Safety account                                                                                                                                                                                                                             | The subscription already has an F0 Content Safety account. Set `contentSafetySku = 'S0'` in `main.bicepparam`, or delete and purge the other one                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Intent blocks with "Task Adherence returned HTTP 429, so the call was blocked."                                                                                                                                                                                            | F0 throttled the call. Wait and retry. If Intent keeps blocking every call, with HTTP 429 or 403, the F0 monthly cap may have run out. Redeploy with `contentSafetySku = 'S0'`; if the update is refused, delete and purge the account first                                                                                                                                                                                                                                                                                                                                                                         |
 | Intent blocks with "Task Adherence returned HTTP 400, so the call was blocked.", the same message with HTTP 404, or "The Task Adherence check failed (JsonException), so the call was blocked."                                                                            | The service rejected the api-version, or answered in a format the sample doesn't expect. Remove the `taskadherence-api-version` parameter to use the default, `2025-09-15-preview`, or set it to an api-version that the [Task Adherence quickstart](https://learn.microsoft.com/azure/ai-services/content-safety/quickstart-task-adherence) lists. Also check that the account is in a region that offers standalone Task Adherence                                                                                                                                                                                 |
 | `dotnet build` fails in SourceLink with "objectformat"                                                                                                                                                                                                                     | This repository uses SHA-256 git objects. [Directory.Build.props](Directory.Build.props) sets `EnableSourceControlManagerQueries` to `false`; keep it                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `dotnet test` reports that VSTest isn't supported                                                                                                                                                                                                                          | Run it from `dotnet/club-run-coach`, so [global.json](global.json) applies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Every browser test fails with `HttpClient.Timeout of 100 seconds`                                                                                                                                                                                                          | The ASP.NET Core HTTPS developer certificate may be missing, so the Web app can't start. Run `dotnet dev-certs https`, then run the tests again. You don't need to trust the certificate for the tests                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Redeploy fails because the account name is taken                                                                                                                                                                                                                           | Purge the soft-deleted accounts, as shown in the cleanup section                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | The CLI can't read telemetry (`SecureConnectionError`), or the browser warns about the dashboard certificate                                                                                                                                                               | Trust the dev certificate with `aspire certs trust`. Or set `ASPIRE_ALLOW_UNSECURED_TRANSPORT=true` in your shell and run `aspire run -lp http`                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
@@ -366,6 +421,7 @@ This is a lab demo. It's simplified in these ways:
 * **Local and single-user only.** The Web app's `appsettings.json` sets `AllowedHosts` to `*`, the AppHost marks the `web` resource with `WithExternalHttpEndpoints()`, and neither app has sign-in. CoachDashboard keeps one shared in-memory list, and **Reset demo** clears it for every browser tab. Don't publish or deploy the AppHost.
 * **Public network access.** The Bicep sets `publicNetworkAccess: 'Enabled'` on both accounts with no network rules. Key authentication is off, but anyone with a valid Entra ID token and a role on the account can reach them from the internet. A production workload would restrict access with [virtual network rules or private endpoints](https://learn.microsoft.com/azure/ai-services/cognitive-services-virtual-networks).
 * **Preview features.** As of 21 December 2026, [Task Adherence](https://learn.microsoft.com/azure/ai-services/content-safety/concepts/task-adherence) is in public preview, and the sample calls its `2025-09-15-preview` API. The [Agent Governance Toolkit extension for Microsoft Agent Framework](https://www.nuget.org/packages/Microsoft.AgentGovernance.Extensions.Microsoft.Agents) (version 5.0.0) is described as public preview on NuGet. The sample also uses the prerelease `Azure.AI.OpenAI` 2.9.0-beta.1 package. Preview APIs and packages can change without notice.
+* **Pinned package.** The Web and AppHost projects reference `YamlDotNet` 18.1.2 directly, only to replace a transitive version with a known vulnerability (GHSA-r5w3-c3gf-w53h). You can remove the references once Agent Governance Toolkit and Aspire require 18.1.2 or later.
 * **The hijack isn't guaranteed.** The real model doesn't always follow the poisoned notice, as described in [Walk through the scenes](#walk-through-the-scenes). The unit tests and the default end-to-end tests use a scripted model so that they're repeatable.
 * **Reconnect dialog.** The Blazor reconnect dialog in `src/ClubRunCoach.Web/Components/Layout/ReconnectModal.razor.css` keeps the template styles. Its animations ignore reduced-motion settings, its text is unreadable in the dark theme because the dialog stays white, and its white button text on light blue is below a 4.5:1 contrast ratio. It doesn't meet the brand checklist yet; this is a known follow-up.
 
