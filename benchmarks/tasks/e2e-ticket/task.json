@@ -1,0 +1,6 @@
+{
+  "agent": "e2e-tester",
+  "measures": "Writes a browser test that passes, and fails when the product breaks",
+  "prompt": "Add a Playwright test in e2e/ for the main journey in README.md. The Playwright configuration is already there. Run npm ci in e2e/ first.",
+  "timeout": 1200
+}

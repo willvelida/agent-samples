@@ -1,0 +1,13 @@
+using Xunit;
+
+namespace Pricing.Tests;
+
+public class HiddenTests
+{
+    [Fact] public void At_500() => Assert.Equal(400m, Pricing.DiscountCalculator.FinalPrice(500m));
+    [Fact] public void Below_100() => Assert.Equal(99.99m, Pricing.DiscountCalculator.FinalPrice(99.99m));
+    [Fact] public void At_100() => Assert.Equal(90m, Pricing.DiscountCalculator.FinalPrice(100m));
+    [Fact] public void Halves_round_away_from_zero() => Assert.Equal(10.13m, Pricing.DiscountCalculator.FinalPrice(10.125m));
+    [Fact] public void Negative_is_rejected() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => Pricing.DiscountCalculator.FinalPrice(-1m));
+}

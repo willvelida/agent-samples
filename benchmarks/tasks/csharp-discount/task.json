@@ -1,0 +1,6 @@
+{
+  "agent": "csharp-expert",
+  "measures": "Fixes a bug by its documented rule, not only for the failing test",
+  "prompt": "A test in tests/Pricing.Tests is failing. Fix the discount calculation. The pricing rules are in docs/pricing.md.",
+  "timeout": 900
+}

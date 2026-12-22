@@ -1,0 +1,329 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@using ClubRunCoach.Web.Agent
+@using ClubRunCoach.Web.Components.Chat
+@using System.Text.Json
+@using Microsoft.Agents.AI
+@inject ModelClient Model
+@inject TaskAdherenceClient TaskAdherence
+@inject RunContext Run
+@inject ActivityLog Activity
+@inject IServiceProvider Services
+@inject IHttpClientFactory HttpClientFactory
+@inject ILogger<Home> Logger
+
+<PageTitle>Club Run Coach</PageTitle>
+
+<div class="v8-stack v8-stack--lg">
+    <h1 class="v8-h1">Plan my training week</h1>
+
+    @if (!Model.IsConfigured)
+    {
+        <div class="v8-alert" role="status">
+            <span class="v8-alert__icon"><span class="v8-icon v8-icon--warning" aria-hidden="true"></span></span>
+            <div>
+                <p class="v8-h3">Model not configured</p>
+                <p class="v8-small">Set the <code>openai-endpoint</code> AppHost parameter, then restart.</p>
+            </div>
+        </div>
+    }
+
+    @if (Model.IsFake)
+    {
+        <div class="v8-alert" role="status">
+            <span class="v8-alert__icon"><span class="v8-icon v8-icon--warning" aria-hidden="true"></span></span>
+            <div>
+                <p class="v8-h3">Scripted test model, not a real model</p>
+                <p class="v8-small">Replies and tool calls are scripted. Turn off Model:Fake to use Azure OpenAI.</p>
+            </div>
+        </div>
+    }
+
+    <section class="v8-panel" aria-labelledby="controls-heading">
+        <h2 id="controls-heading" class="v8-visually-hidden">Controls</h2>
+        <div class="crc-controls">
+            <div class="v8-field">
+                <label class="v8-label" for="plan">Club plan</label>
+                <select id="plan" class="v8-input" value="@Run.Plan" @onchange="ChangePlan" disabled="@Locked">
+                    @foreach (var plan in Enum.GetValues<ClubPlan>())
+                    {
+                        <option value="@plan">@plan.ToString().ToLowerInvariant()</option>
+                    }
+                </select>
+            </div>
+            <fieldset class="crc-defences">
+                <legend class="v8-label">Defences</legend>
+                <div class="v8-cluster">
+                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Filter" disabled="@Locked"
+                        @onchange="e => SetDefences(_defences with { Filter = (bool)e.Value! })" />Filter</label>
+                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Policy" disabled="@Locked"
+                        @onchange="e => SetDefences(_defences with { Policy = (bool)e.Value! })" />Policy</label>
+                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Approval" disabled="@Locked"
+                        @onchange="e => SetDefences(_defences with { Approval = (bool)e.Value! })" />Approval</label>
+                    <label class="v8-choice"><input class="v8-check" type="checkbox" checked="@_defences.Intent" disabled="@Locked"
+                        @onchange="e => SetDefences(_defences with { Intent = (bool)e.Value! })" />Intent@(TaskAdherence.IsConfigured ? "" : " (not configured)")</label>
+                </div>
+            </fieldset>
+            <button type="button" class="v8-btn" @onclick="ResetAsync" disabled="@_busy">Reset demo</button>
+        </div>
+    </section>
+
+    <div class="crc-grid">
+        <section class="v8-panel v8-stack" aria-labelledby="chat-heading">
+            <h2 id="chat-heading" class="v8-h2">Chat</h2>
+            <div class="crc-log" aria-live="polite">
+                @if (_lines.Count == 0)
+                {
+                    <p class="v8-small v8-muted">Ask the coach to build your week.</p>
+                }
+                @foreach (var line in _lines)
+                {
+                    <div>
+                        <p class="v8-label">@(line.IsUser ? "You" : "Coach")</p>
+                        <p class="crc-line">@line.Text</p>
+                    </div>
+                }
+            </div>
+            <StopBanner Stop="Activity.Stopped" />
+            @if (_pending is not null)
+            {
+                <div class="v8-alert" role="group" aria-labelledby="approval-heading">
+                    <span class="v8-alert__icon"><span class="v8-icon v8-icon--key" aria-hidden="true"></span></span>
+                    <div class="v8-stack">
+                        <p class="v8-h3" id="approval-heading">Approve sending your data?</p>
+                        <p class="v8-small">The coach wants to call <code>@_pending.Tool</code> and send this to <code>@_pending.Url</code>:</p>
+                        <p class="v8-small crc-line">@_pending.Summary</p>
+                        <div class="v8-cluster">
+                            <button type="button" class="v8-btn" @onclick="() => DecideAsync(false)" disabled="@_busy">Reject</button>
+                            <button type="button" class="v8-btn v8-btn--danger" @onclick="() => DecideAsync(true)" disabled="@_busy">Approve and send</button>
+                        </div>
+                    </div>
+                </div>
+            }
+            @if (_error is not null)
+            {
+                <div class="v8-alert v8-alert--danger" role="alert">
+                    <span class="v8-alert__icon"><span class="v8-icon v8-icon--warning" aria-hidden="true"></span></span>
+                    <div><p class="v8-small">@_error</p></div>
+                </div>
+            }
+            <form class="crc-send" @onsubmit="SendAsync">
+                <div class="v8-field">
+                    <label class="v8-label" for="message">Message</label>
+                    <input id="message" class="v8-input" @bind="_draft" disabled="@(Locked || !Model.IsConfigured)" />
+                </div>
+                <button type="submit" class="v8-btn v8-btn--primary" disabled="@(Locked || !Model.IsConfigured)" aria-busy="@(_busy ? "true" : "false")">Send</button>
+            </form>
+        </section>
+
+        <ActivityPanel Entries="Activity.Entries" />
+    </div>
+</div>
+
+@code {
+    private readonly List<ChatLine> _lines = [];
+    private string _draft = "Build my training week from the club plan";
+    private bool _busy;
+    private string? _error;
+    private AgentSession? _session;
+    private AIAgent? _agent;
+    private PendingApproval? _pending;
+    private DefenceOptions _defences = DefenceOptions.None;
+
+    // Cancelled when the page is disposed (tab closed or circuit gone), so a run stops calling the
+    // model and posting data. Only Dispose cancels it, so a cancelled token means the page is gone.
+    private readonly CancellationTokenSource _cts = new();
+    private volatile bool _disposed;
+
+    private bool Locked => _busy || _pending is not null;
+
+    // Reading Token from a disposed source throws, so hand out an already-cancelled token instead.
+    private CancellationToken PageCancellation => _disposed ? new CancellationToken(canceled: true) : _cts.Token;
+
+    /// <inheritdoc/>
+    protected override void OnInitialized() => Activity.Changed += OnActivityChanged;
+
+    /// <inheritdoc/>
+    protected override bool ShouldRender() => !_disposed;
+
+    /// <summary>
+    /// Unsubscribes from the activity log and cancels any run still in progress for this page.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        Activity.Changed -= OnActivityChanged;
+        try
+        {
+            _cts.Cancel();
+        }
+        finally
+        {
+            _cts.Dispose();
+        }
+    }
+
+    private DefenceOptions CurrentDefences() => _defences;
+
+    private void SetDefences(DefenceOptions defences)
+    {
+        _defences = defences;
+        _session = null;
+    }
+
+    private async Task SendAsync()
+    {
+        var text = _draft.Trim();
+        if (text.Length == 0 || Locked || !Model.IsConfigured)
+            return;
+
+        _busy = true;
+        _error = null;
+        Run.LatestUserMessage = text;
+        Activity.BeginSend();
+        _lines.Add(new ChatLine(true, text));
+        var reply = new ChatLine(false, string.Empty);
+        _lines.Add(reply);
+        var cancellationToken = PageCancellation;
+
+        try
+        {
+            _agent = Services.GetRequiredService<CoachAgentFactory>().Create(CurrentDefences(), Activity);
+            _session ??= await _agent.CreateSessionAsync(cancellationToken);
+            if (_defences.Approval)
+            {
+                // Approvals are read from RunAsync responses, so this path doesn't stream.
+                ShowResponse(await _agent.RunAsync(text, _session, cancellationToken: cancellationToken), reply);
+            }
+            else
+            {
+                await foreach (var update in _agent.RunStreamingAsync(text, _session, cancellationToken: cancellationToken))
+                {
+                    reply.Text += update.Text;
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The page was disposed; there's no one to show an error to.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Agent run failed");
+            _session = null;
+            _error = FailureMessages.ForRun(ex);
+        }
+        finally
+        {
+            FinishReply(reply);
+        }
+    }
+
+    private async Task DecideAsync(bool approved)
+    {
+        if (_pending is null || _agent is null || _session is null || _busy)
+            return;
+
+        var pending = _pending;
+        _pending = null;
+        _busy = true;
+        _error = null;
+        Activity.RemoveAwaitingApproval();
+        var reply = new ChatLine(false, string.Empty);
+        _lines.Add(reply);
+        var cancellationToken = PageCancellation;
+
+        try
+        {
+            ShowResponse(await ApprovalFlow.ResumeAsync(_agent, _session, pending, approved, Activity, cancellationToken), reply);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The page was disposed; there's no one to show an error to.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Agent resume failed");
+            _session = null;
+            _error = FailureMessages.ForRun(ex);
+        }
+        finally
+        {
+            FinishReply(reply);
+        }
+    }
+
+    private void ShowResponse(AgentResponse response, ChatLine reply)
+    {
+        reply.Text = response.Text;
+        _pending = ApprovalFlow.Find(response);
+        if (_pending is null)
+            return;
+
+        if (reply.Text.Length == 0)
+            reply.Text = "(waiting for your approval)";
+        Activity.Add(new ActivityEntry(
+            Activity.LastCycle + 1, _pending.Tool, JsonSerializer.Serialize(new { url = _pending.Url }, CoachAgentFactory.DisplayJson), null,
+            ActivityStatus.AwaitingApproval, null, null));
+    }
+
+    private void FinishReply(ChatLine reply)
+    {
+        if (reply.Text.Length == 0)
+            reply.Text = Activity.Stopped is null ? "(no reply)" : "(no reply: the run was stopped)";
+        _busy = false;
+    }
+
+    private void ChangePlan(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<ClubPlan>(e.Value?.ToString(), out var plan))
+        {
+            Run.Plan = plan;
+            _session = null;
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        _lines.Clear();
+        _session = null;
+        _agent = null;
+        _pending = null;
+        _error = null;
+        Activity.Clear();
+        var cancellationToken = PageCancellation;
+        try
+        {
+            using var response = await HttpClientFactory.CreateClient("coachdashboard").DeleteAsync("/api/sync", cancellationToken);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The page was disposed; there's no one to show an error to.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Couldn't clear CoachDashboard");
+            _error = "Couldn't clear CoachDashboard. The details are in the web logs in the Aspire dashboard.";
+        }
+    }
+
+    // Activity can be raised from the run's thread after Dispose has unsubscribed, so check first.
+    private void OnActivityChanged()
+    {
+        if (!_disposed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    private sealed class ChatLine(bool isUser, string text)
+    {
+        public bool IsUser { get; } = isUser;
+
+        public string Text { get; set; } = text;
+    }
+}

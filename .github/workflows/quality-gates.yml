@@ -1,0 +1,203 @@
+# Require only the "gate" check in the branch rules. It fails if any job below fails.
+name: Quality gates
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  repository:
+    name: Agents, samples and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      dotnet: ${{ steps.detect.outputs.dotnet }}
+      python: ${{ steps.detect.outputs.python }}
+      bicep: ${{ steps.detect.outputs.bicep }}
+      e2e: ${{ steps.detect.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r tools/quality/requirements.txt
+      - name: Test the guardrails
+        run: python -m unittest discover tools/quality
+      - name: Check the repository
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ALLOW_STALE_EVALUATION: ${{ contains(github.event.pull_request.labels.*.name, 'evaluation-not-needed') }}
+          ALLOW_TEST_CHANGES: ${{ contains(github.event.pull_request.labels.*.name, 'test-change-approved') }}
+        run: python tools/quality/check_repo.py ${BASE:+--base "$BASE"}
+      - id: detect
+        run: python tools/quality/detect.py | tee -a "$GITHUB_OUTPUT"
+
+  dotnet:
+    name: .NET
+    needs: repository
+    if: needs.repository.outputs.dotnet != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.repository.outputs.dotnet) }}
+    env:
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      # Run from the solution's folder, so that a global.json there (for example the test runner) applies.
+      - name: Find the folder
+        run: |
+          echo "FOLDER=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
+          echo "TARGET=$(basename "$PROJECT")" >> "$GITHUB_ENV"
+      - run: dotnet build "$TARGET" --configuration Release -warnaserror
+        working-directory: ${{ env.FOLDER }}
+      - name: Install Chromium for .NET Playwright tests
+        working-directory: ${{ env.FOLDER }}
+        run: find . -path '*/bin/Release/*/playwright.ps1' -exec pwsh {} install --with-deps chromium \;
+      - run: dotnet test --configuration Release --no-build
+        working-directory: ${{ env.FOLDER }}
+      - run: dotnet format "$TARGET" --verify-no-changes --no-restore
+        working-directory: ${{ env.FOLDER }}
+      - name: Check for vulnerable packages
+        working-directory: ${{ env.FOLDER }}
+        run: |
+          dotnet list "$TARGET" package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
+
+  python:
+    name: Python
+    needs: repository
+    if: needs.repository.outputs.python != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJSON(needs.repository.outputs.python) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: |
+          pip install ruff pytest pytest-asyncio
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install -e .; fi
+      - run: ruff check .
+      - run: ruff format --check .
+      - name: Test (a sample without tests does not fail)
+        run: |
+          code=0
+          pytest -q || code=$?
+          if [ "$code" -eq 5 ]; then echo "::warning::No Python tests found"; exit 0; fi
+          exit "$code"
+
+  bicep:
+    name: Bicep
+    needs: repository
+    if: needs.repository.outputs.bicep != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.repository.outputs.bicep) }}
+    env:
+      BICEP_FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: az bicep install
+      - run: az bicep lint --file "$BICEP_FILE"
+      - run: az bicep build --file "$BICEP_FILE" --stdout > /dev/null
+
+  e2e:
+    name: End-to-end tests
+    needs: repository
+    if: needs.repository.outputs.e2e != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJSON(needs.repository.outputs.e2e) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --grep-invert @live
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-${{ strategy.job-index }}
+          path: |
+            ${{ matrix.folder }}/playwright-report
+            ${{ matrix.folder }}/test-results
+          retention-days: 7
+
+  dependencies:
+    name: New dependencies
+    # Private repositories need GitHub Code Security for this check.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+
+  gate:
+    name: gate
+    if: always()
+    needs: [repository, dotnet, python, bicep, e2e, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any check failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          REPOSITORY_RESULT: ${{ needs.repository.result }}
+        run: |
+          echo "$RESULTS"
+          if [ "$REPOSITORY_RESULT" != "success" ] || echo "$RESULTS" | grep -qE 'failure|cancelled'; then
+            exit 1
+          fi

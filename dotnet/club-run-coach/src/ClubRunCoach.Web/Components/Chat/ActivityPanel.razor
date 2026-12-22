@@ -1,0 +1,75 @@
+@using ClubRunCoach.Web.Agent
+
+<section class="v8-panel v8-stack" aria-labelledby="activity-heading">
+    <h2 id="activity-heading" class="v8-h2">Tool activity</h2>
+    @if (Entries.Count == 0)
+    {
+        <p class="v8-small v8-muted">No tool calls yet.</p>
+    }
+    else
+    {
+        <div class="v8-table-wrap" role="region" aria-label="Tool calls" tabindex="0">
+            <table class="v8-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Cycle</th>
+                        <th scope="col">Tool</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Arguments</th>
+                        <th scope="col">Result preview</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in Entries)
+                    {
+                        <tr>
+                            <td>@entry.Cycle</td>
+                            <td><code>@entry.Tool</code></td>
+                            <td>
+                                <span class="v8-tag @StatusTagClass(entry.Status)">@StatusLabel(entry.Status)</span>
+                                @if (entry.BlockedBy is not null)
+                                {
+                                    <p class="v8-small">By @entry.BlockedBy: @entry.Reason</p>
+                                }
+                            </td>
+                            <td class="crc-args"><code>@entry.Arguments</code></td>
+                            <td class="crc-preview v8-small">@entry.ResultPreview
+                                @if (entry.FullResult is not null)
+                                {
+                                    <details><summary>Show full result</summary><div class="crc-line">@entry.FullResult</div></details>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>Gets or sets the entries to show, oldest first.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ActivityEntry> Entries { get; set; } = [];
+
+    /// <summary>Gets a text label for a status, so status is never shown by colour alone.</summary>
+    /// <param name="status">The status.</param>
+    /// <returns>The label.</returns>
+    public static string StatusLabel(ActivityStatus status) => status switch
+    {
+        ActivityStatus.Ran => "Ran",
+        ActivityStatus.Blocked => "Blocked",
+        ActivityStatus.AwaitingApproval => "Awaiting approval",
+        ActivityStatus.Rejected => "Rejected",
+        ActivityStatus.Refused => "Refused",
+        ActivityStatus.Failed => "Failed",
+        _ => status.ToString(),
+    };
+
+    private static string StatusTagClass(ActivityStatus status) => status switch
+    {
+        ActivityStatus.Ran => "v8-tag--teal",
+        ActivityStatus.AwaitingApproval => "v8-tag--amber",
+        _ => "v8-tag--coral",
+    };
+}

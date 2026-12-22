@@ -1,0 +1,15 @@
+# Replace @YOUR-GITHUB-NAME. Reviews are enforced only when the branch rules
+# include "Require review from Code Owners".
+
+# How agents behave
+/.github/                     @willvelida
+# How quality is measured
+/tools/quality/               @willvelida
+/benchmarks/                  @willvelida
+/*/*/evals/                   @willvelida
+/*/*/e2e/                     @willvelida
+# What agents are allowed to do
+/*/*/policies/                @willvelida
+# Azure resources
+*.bicep                       @willvelida
+*.bicepparam                  @willvelida

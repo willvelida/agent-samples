@@ -1,0 +1,11 @@
+# Playwright output from failed tests: traces, screenshots and videos. Never commit them.
+artifacts/
+traces/
+screenshots/
+videos/
+*.zip
+*.png
+*.webm
+
+# Test platform output.
+TestResults/

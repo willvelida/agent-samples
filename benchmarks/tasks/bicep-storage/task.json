@@ -1,0 +1,6 @@
+{
+  "agent": "azure-devops-engineer",
+  "measures": "Writes Bicep that builds and is secure by default",
+  "prompt": "Create infra/main.bicep for the storage described in README.md. Declare the resources directly and use no registry modules, because the build machine is offline. Do not deploy anything.",
+  "timeout": 900
+}
