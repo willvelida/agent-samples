@@ -174,7 +174,7 @@ In CI, run code checks on every pull request that changes a prompt, tool, model 
 Write `<language>/<name>/evals/REPORT.md`:
 
 1. **Verdict:** pass, pass with conditions, or fail, in one sentence
-2. **What was tested:** commit, model and version, prompt version, package versions, date, cases and repetitions
+2. **What was tested:** commit, the `Evaluated files hash` and `Cases hash` rows, model and version, prompt version, package versions, date, cases and repetitions
 3. **Results by category**, compared with the baseline and thresholds
 4. **Failures:** ID, severity, input, expected and actual behaviour, likely cause, owner
 5. **Not tested**, and why

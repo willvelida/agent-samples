@@ -1,0 +1,6 @@
+# The files that the evaluation in REPORT.md is about. Their hash is recorded there, so that a change to one of them
+# shows that the report is out of date. One file or folder on each line, relative to the sample. A folder counts every
+# file below it.
+src/ClubRunCoach.Web/Agent
+src/ClubRunCoach.Web/Data
+src/ClubRunCoach.Web/Policies

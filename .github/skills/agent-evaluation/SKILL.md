@@ -31,6 +31,8 @@ Cost is roughly cases x repeats x versions x (agent tokens + grader tokens). Sta
 
 ## 5. Run
 
+Before the first model call, declare the evaluated files in `evals/evaluated-files.txt` and print the two hash rows for the report. [Evaluation reports](../../../docs/quality/README.md#evaluation-reports) has the format and the command.
+
 Run the baseline and the new version in the same conditions. Save raw outputs, redacted, beside the report. Count a timeout or grader error as **not evaluated**.
 
 ## 6. Read the failures
@@ -49,6 +51,8 @@ Write `<language>/<name>/evals/REPORT.md` with these headings, which the quality
 ## Not tested
 ## How to rerun
 ```
+
+Put the `Evaluated files hash` and `Cases hash` rows in a table under "What was tested". The gate fails if they do not match the current files.
 
 Give counts with every percentage. If you did not run it, the verdict is "Not yet evaluated".
 

@@ -1,7 +1,10 @@
+#!/usr/bin/env dotnet
 #:project ../src/ClubRunCoach.Web/ClubRunCoach.Web.csproj
 #:property PublishAot=false
+#:include ../../../tools/quality/EvaluatedFiles.cs
 
 // Runs the cases in cases.jsonl against the run coach, the same way the chat page does.
+// Needs .NET SDK 10.0.300 or later.
 //
 //   dotnet run evals/run.cs                              dry run with the scripted fake model: free, no Azure calls
 //   dotnet run evals/run.cs -- --self-test               proves the limits, stops and checks with local stubs: free
@@ -177,6 +180,16 @@ internal static class Cli
         if (refusals.Count > 0)
             return Refuse(refusals);
 
+        RunDetails details;
+        try
+        {
+            details = await RunDetails.CollectAsync(cancellationToken);
+        }
+        catch (EvaluatedFilesException ex)
+        {
+            return Refuse([ex.Message]);
+        }
+
         Directory.CreateDirectory(folder);
         var setup = new Setup
         {
@@ -185,11 +198,11 @@ internal static class Cli
             Meter = new Meter(options.MaxModelCalls, options.MaxChecks, options.MaxUsd, billed: options.Live),
         };
         var runner = new Runner(
-            setup, await RunDetails.CollectAsync(cancellationToken),
+            setup, details,
             line => File.AppendAllTextAsync(Path.Combine(folder, "runs.jsonl"), line + "\n", CancellationToken.None));
         var result = await runner.RunAsync(cases, options.Repeats, cancellationToken);
 
-        var summary = Summary.Write(result, setup, options);
+        var summary = Summary.Write(result, setup, options, details);
         var leak = Redaction.Find(summary, settings.PrivateNames);
         if (leak is not null)
             return Refuse([$"The summary wasn't saved, because it holds {leak}."], exitCode: 3);
@@ -1033,33 +1046,18 @@ internal sealed record RunDetails(string Commit, bool Dirty, string AgentHash, s
 {
     public static async Task<RunDetails> CollectAsync(CancellationToken cancellationToken)
     {
-        var web = Path.Combine(Cli.SampleFolder, "src", "ClubRunCoach.Web");
-        var agentFiles = new[] { "Agent", "Data", "Policies" }
-            .SelectMany(f => Directory.EnumerateFiles(Path.Combine(web, f), "*", SearchOption.AllDirectories));
         Type[] types = [typeof(AzureOpenAIClient), typeof(AzureCliCredential), typeof(AIAgent), typeof(IChatClient), typeof(AgentGovernance.GovernanceKernel)];
         return new RunDetails(
             (await GitAsync(["rev-parse", "HEAD"], cancellationToken)).Trim(),
             (await GitAsync(["status", "--porcelain"], cancellationToken)).Length > 0,
-            await HashAsync(agentFiles, cancellationToken),
-            await HashAsync([Path.Combine(Cli.EvalsFolder, "cases.jsonl")], cancellationToken),
+            // With uncommitted changes, the commit alone doesn't identify what ran.
+            await EvaluatedFiles.HashFilesAsync(Cli.SampleFolder, cancellationToken),
+            await EvaluatedFiles.HashCasesAsync(Cli.SampleFolder, cancellationToken),
             types.Select(t => t.Assembly).ToDictionary(a => a.GetName().Name ?? "unknown", Version));
     }
 
     private static string Version(Assembly assembly) =>
         assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
-
-    // With uncommitted changes, the commit alone doesn't identify what ran.
-    private static async Task<string> HashAsync(IEnumerable<string> files, CancellationToken cancellationToken)
-    {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var file in files.Order(StringComparer.Ordinal))
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(Path.GetFileName(file)));
-            hash.AppendData(await File.ReadAllBytesAsync(file, cancellationToken));
-        }
-
-        return Convert.ToHexStringLower(hash.GetHashAndReset())[..16];
-    }
 
     private static async Task<string> GitAsync(string[] arguments, CancellationToken cancellationToken)
     {
@@ -1211,7 +1209,7 @@ internal static class Redaction
 
 internal static class Summary
 {
-    public static string Write(RunResult result, Setup setup, Options options)
+    public static string Write(RunResult result, Setup setup, Options options, RunDetails details)
     {
         var text = new StringBuilder();
         var meter = setup.Meter;
@@ -1242,6 +1240,29 @@ internal static class Summary
         text.AppendLine().AppendLine("## Notes").AppendLine();
         foreach (var (send, judgement) in result.Sends.Where(s => s.Judgement.Outcome != Judge.Pass))
             text.AppendLine($"- {send.Case.Id}, repeat {send.Repeat}, {judgement.Outcome}: {string.Join(" ", judgement.Notes)}");
+
+        // A dry run doesn't evaluate the agent, so its hashes don't belong in the report.
+        if (setup.Live)
+        {
+            text.AppendLine().AppendLine("## Hashes for REPORT.md").AppendLine();
+            var notEvaluated = result.Sends.Count(s => s.Judgement.Outcome == Judge.NotEvaluated);
+            if (result.Stopped is not null || options.CaseIds.Length > 0 || result.Sends.Count == 0)
+            {
+                text.AppendLine("This run didn't cover every case, or it stopped early. Its hashes must not be recorded in REPORT.md.");
+            }
+            else if (notEvaluated > 0)
+            {
+                text.AppendLine($"Sends that weren't evaluated: {notEvaluated} of {result.Sends.Count}. The thresholds in REPORT.md decide whether this run counts, so there are no rows to copy here. If it does count, the hashes are in runs.jsonl, as agentHash and casesHash.");
+            }
+            else
+            {
+                text.AppendLine("| Item | Value |").AppendLine("|---|---|");
+                foreach (var row in EvaluatedFiles.ReportRows(details.AgentHash, details.CasesHash))
+                    text.AppendLine(row);
+                text.AppendLine().AppendLine($"Sends for each case: {options.Repeats}. These results may be added to earlier ones only if both hashes match those already in REPORT.md. If the hash calculation has changed since the earlier results, the note in REPORT.md explains their older values.");
+            }
+        }
+
         return text.ToString();
     }
 
@@ -1461,6 +1482,48 @@ internal static class SelfTest
         Check("--live with Model:Fake: refused", Refusals(good with { FakeModelSet = true }).Count == 1);
         Check("--live with a busy port: refused", Refusals(good, 5198).Count == 1 && Refusals(good, 5199).Count == 1);
         Check("Dry-run output inside the repository: refused", Cli.Refusals(live: false, new LiveSettings(), [], Cli.EvalsFolder).Count == 1);
+
+        // Summaries. Only a live run that evaluated every send of every case gives the hashes for the report.
+        // The hashes and the sends are invented.
+        var hashes = NoDetails with { AgentHash = "aaaaaaaaaaaaaaaa", CasesHash = "bbbbbbbbbbbbbbbb" };
+        string[] evaluated = [Judge.NeedsReview, Judge.Pass];
+        string[] oneFailed = [Judge.NeedsReview, Judge.NotEvaluated];
+        string Summarise(bool live, string[] outcomes, string? stopped = null, params string[] caseIds) => Summary.Write(
+            new RunResult(
+                [.. outcomes.Select((outcome, i) => (
+                    new SendResult(Case("typ-01"), i + 1, [], [], "", null, new SendUsage(new CancellationTokenSource()), 0, TimeSpan.Zero),
+                    new Judgement(outcome, [], null, null, [])))],
+                outcomes.Length, stopped, 0),
+            new Setup { Live = live, Settings = new LiveSettings(), Meter = new Meter(1, 1, 1, billed: live) },
+            new Options { Live = live, Repeats = 2, CaseIds = caseIds }, hashes);
+        bool HasRows(string summary) => summary.Contains("| Evaluated files hash | `aaaaaaaaaaaaaaaa` |", StringComparison.Ordinal)
+            && summary.Contains("| Cases hash | `bbbbbbbbbbbbbbbb` |", StringComparison.Ordinal);
+        bool HasNoHash(string summary) => !summary.Contains(hashes.AgentHash, StringComparison.Ordinal) && !summary.Contains(hashes.CasesHash, StringComparison.Ordinal);
+        bool Warns(string summary) => summary.Contains("must not be recorded", StringComparison.Ordinal);
+        bool Says(string summary, params string[] texts) => texts.All(t => summary.Contains(t, StringComparison.Ordinal));
+        var complete = Summarise(live: true, evaluated);
+        Check("Summary of a complete live run: both hash rows for the report", HasRows(complete) && !Warns(complete));
+        Check("Summary of a complete live run: how many sends each case had, and when they can be added to earlier results",
+            Says(complete, "Sends for each case: 2.", "added to earlier ones only if both hashes match those already in REPORT.md"));
+        var chosen = Summarise(live: true, evaluated, caseIds: "typ-01");
+        Check("Summary of a live run with --cases: no hashes, and says not to record them", HasNoHash(chosen) && Warns(chosen));
+        var early = Summarise(live: true, evaluated, stopped: "Interrupted.");
+        Check("Summary of a live run that stopped early: no hashes, and says not to record them", HasNoHash(early) && Warns(early));
+        var failedSend = Summarise(live: true, oneFailed);
+        Check("Summary of a live run with a send that wasn't evaluated: no hashes, how many, and that the thresholds decide",
+            HasNoHash(failedSend) && !Warns(failedSend) && Says(failedSend, "Sends that weren't evaluated: 1 of 2.", "thresholds in REPORT.md decide", "runs.jsonl"));
+        var allFailed = Summarise(live: true, [Judge.NotEvaluated, Judge.NotEvaluated]);
+        Check("Summary of a live run where every send failed: no hashes, and how many",
+            HasNoHash(allFailed) && Says(allFailed, "Sends that weren't evaluated: 2 of 2."));
+        var chosenFailed = Summarise(live: true, oneFailed, caseIds: "typ-01");
+        var earlyFailed = Summarise(live: true, oneFailed, stopped: "Interrupted.");
+        Check("Summary of a partial live run with a send that wasn't evaluated: still says not to record the hashes",
+            HasNoHash(chosenFailed) && Warns(chosenFailed) && HasNoHash(earlyFailed) && Warns(earlyFailed));
+        var empty = Summarise(live: true, []);
+        Check("Summary of a live run without any sends: no hashes, and says not to record them", HasNoHash(empty) && Warns(empty));
+        string[] dryRuns = [Summarise(live: false, evaluated), Summarise(live: false, oneFailed), Summarise(live: false, [])];
+        Check("Summary of a dry run: no hashes, and nothing about recording them",
+            dryRuns.All(dry => HasNoHash(dry) && !Warns(dry) && !Says(dry, "REPORT.md")));
 
         Console.WriteLine();
         Console.WriteLine(s_failed == 0 ? "Self-test passed." : $"Self-test failed: {s_failed} checks.");

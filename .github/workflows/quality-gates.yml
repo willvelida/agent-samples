@@ -32,6 +32,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      # The repository check runs a C# script to compare each evaluation report with the files it evaluated.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
       - run: pip install -r tools/quality/requirements.txt
       - name: Test the guardrails
         run: python -m unittest discover tools/quality
@@ -41,13 +45,18 @@ jobs:
           ALLOW_STALE_EVALUATION: ${{ contains(github.event.pull_request.labels.*.name, 'evaluation-not-needed') }}
           ALLOW_TEST_CHANGES: ${{ contains(github.event.pull_request.labels.*.name, 'test-change-approved') }}
         run: python tools/quality/check_repo.py ${BASE:+--base "$BASE"}
+      # Runs even if a check above failed, so that the .NET job can still report build and test failures.
       - id: detect
-        run: python tools/quality/detect.py | tee -a "$GITHUB_OUTPUT"
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python tools/quality/detect.py | tee -a "$GITHUB_OUTPUT"
 
   dotnet:
     name: .NET
     needs: repository
-    if: needs.repository.outputs.dotnet != '[]'
+    # Runs even if the repository job failed. The gate job still fails in that case.
+    if: ${{ !cancelled() && needs.repository.outputs.dotnet != '' && needs.repository.outputs.dotnet != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -80,6 +89,26 @@ jobs:
       - run: dotnet dev-certs https
       - run: dotnet test --configuration Release --no-build
         working-directory: ${{ env.FOLDER }}
+      # Both modes are free: they use a fake model and local stubs, and make no Azure calls.
+      # Never add --live here: it calls the real model and costs money.
+      - name: Run the evaluation script's free modes
+        working-directory: ${{ env.FOLDER }}
+        run: |
+          set -euo pipefail
+          sample="$(cut -d/ -f1,2 <<< "$PROJECT")"
+          evals="$GITHUB_WORKSPACE/$sample/evals"
+          if [ ! -f "$evals/cases.jsonl" ]; then
+            echo "$sample has no evals/cases.jsonl, so there is no evaluation script to run."
+            exit 0
+          fi
+          if [ ! -f "$evals/run.cs" ]; then
+            echo "::error::$sample has evals/cases.jsonl but no evals/run.cs."
+            exit 1
+          fi
+          echo "Dry run"
+          dotnet run --configuration Release --file "$evals/run.cs"
+          echo "Self-test"
+          dotnet run --configuration Release --file "$evals/run.cs" -- --self-test
       # Only for tests that use a fake model and synthetic data: anyone who can read the repository can download these.
       - name: Upload browser test traces and screenshots
         if: failure()

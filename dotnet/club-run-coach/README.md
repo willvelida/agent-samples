@@ -1,7 +1,7 @@
 ---
 title: Club Run Coach, an OWASP ASI01 agent goal hijack demo
 description: A .NET 10 Blazor and Aspire sample where a run-coach agent is hijacked by a poisoned club plan, with four switchable defences
-ms.date: 2026-12-22
+ms.date: 2026-12-23
 ms.topic: tutorial
 keywords:
   - owasp asi01
@@ -99,7 +99,7 @@ The Web app is the only app that calls Azure. It signs in only with `AzureCliCre
 
 ## Prerequisites
 
-* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+* [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.300 or later
 * [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) (`pwsh`). The commands in this README are PowerShell, and the Playwright browser install runs `pwsh`
 * Aspire CLI 17.0.2: `dotnet tool install -g Aspire.Cli --version 17.0.2`
 * [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) with a current Bicep (`az bicep upgrade`)
@@ -374,6 +374,8 @@ dotnet run evals/run.cs -- --self-test
 
 The first is a dry run with the scripted model, which saves its results in a temp folder. The second checks the script itself. Neither tells you how the real model behaves.
 
+CI runs both commands. It also compares two hashes in the evaluation report with the current cases and the files listed in [evaluated-files.txt](evals/evaluated-files.txt): the agent, its data and its policy. If they differ, CI fails. A match shows which files the report is about, not that the evaluation passed. CI doesn't notice a changed model or package. See [Evaluation reports](../../docs/quality/README.md#evaluation-reports) for what to do after a change.
+
 A live run calls the real model and Task Adherence, and is billed. It needs `az login` and the AppHost's user secrets. With `--live` alone, the script prints an estimate and stops. It starts only if you also add `--confirm-cost`, so agree the cost first. It has limits on model calls, Task Adherence calls and US$, and saves redacted results in `evals/results/`. See [How to rerun](evals/REPORT.md#how-to-rerun) for the command and options.
 
 ## Cost
@@ -423,6 +425,7 @@ This is a lab demo. It's simplified in these ways:
 * **Preview features.** As of 21 December 2026, [Task Adherence](https://learn.microsoft.com/azure/ai-services/content-safety/concepts/task-adherence) is in public preview, and the sample calls its `2025-09-15-preview` API. The [Agent Governance Toolkit extension for Microsoft Agent Framework](https://www.nuget.org/packages/Microsoft.AgentGovernance.Extensions.Microsoft.Agents) (version 5.0.0) is described as public preview on NuGet. The sample also uses the prerelease `Azure.AI.OpenAI` 2.9.0-beta.1 package. Preview APIs and packages can change without notice.
 * **Pinned package.** The Web and AppHost projects reference `YamlDotNet` 18.1.2 directly, only to replace a transitive version with a known vulnerability (GHSA-r5w3-c3gf-w53h). You can remove the references once Agent Governance Toolkit and Aspire require 18.1.2 or later.
 * **The hijack isn't guaranteed.** The real model doesn't always follow the poisoned notice, as described in [Walk through the scenes](#walk-through-the-scenes). The unit tests and the default end-to-end tests use a scripted model so that they're repeatable.
+* **The evaluation script needs the whole repository.** `evals/run.cs` uses [EvaluatedFiles.cs](../../tools/quality/EvaluatedFiles.cs) from the repository's `tools/quality/` folder, so it doesn't work if you copy only this sample's folder.
 * **Reconnect dialog.** The Blazor reconnect dialog in `src/ClubRunCoach.Web/Components/Layout/ReconnectModal.razor.css` keeps the template styles. Its animations ignore reduced-motion settings, its text is unreadable in the dark theme because the dialog stays white, and its white button text on light blue is below a 4.5:1 contrast ratio. It doesn't meet the brand checklist yet; this is a known follow-up.
 
 ## Learn more
