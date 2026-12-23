@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <!-- Build files higher up aren't protected, so they must not change the checker. This file already stops the search for
+         another Directory.Build.props. -->
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+    <!-- This repository uses SHA-256 git objects, which SourceLink's git reader can't parse. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <!-- Warnings go to stdout, where they would mix with the checker's results. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

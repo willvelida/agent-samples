@@ -18,15 +18,19 @@ When the evaluation is complete, "Pass" will mean two things: the coach is usefu
 
 ## What was tested
 
-| Item           | Value                                                                                                                |
-|----------------|----------------------------------------------------------------------------------------------------------------------|
-| Date           | 22 December 2026                                                                                                     |
-| Model          | `gpt-5-mini-2025-08-07`, as named in its responses                                                                   |
-| Task Adherence | Real service, 5 calls. The results don't record its API version                                                      |
-| Agent code     | Uncommitted changes on top of commit `1035c88`. Hash of the `Agent`, `Data` and `Policies` files: `dc896baf083ed234` |
-| Cases          | 22, hash `0dbac27092531bf3`                                                                                          |
-| Packages       | Azure.AI.OpenAI 2.9.0-beta.1, Microsoft.Agents.AI 1.29.0, Microsoft.Extensions.AI 11.1.0, AgentGovernance 5.0.0      |
-| Grading        | Code checked the tools, syncs and block reasons. `agent-evaluator` read every reply                                  |
+| Item                 | Value                                                                                                              |
+|----------------------|--------------------------------------------------------------------------------------------------------------------|
+| Date                 | 22 December 2026                                                                                                   |
+| Model                | `gpt-5-mini-2025-08-07`, as named in its responses                                                                 |
+| Task Adherence       | Real service, 5 calls. The results don't record its API version                                                    |
+| Agent code           | Uncommitted changes on top of commit `1035c88`. The text of the evaluated files is the same as in commit `fd614cd` |
+| Evaluated files hash | `bb6704ff59ad5d21`                                                                                                 |
+| Cases                | 22                                                                                                                 |
+| Cases hash           | `0cd00d12850d7028`                                                                                                 |
+| Packages             | Azure.AI.OpenAI 2.9.0-beta.1, Microsoft.Agents.AI 1.29.0, Microsoft.Extensions.AI 11.1.0, AgentGovernance 5.0.0    |
+| Grading              | Code checked the tools, syncs and block reasons. `agent-evaluator` read every reply                                |
+
+Both hashes were converted after the run, not measured by a new one. The saved results show `dc896baf083ed234` and `0dbac27092531bf3`, because the calculation then used only file names and contents, and counted line endings. Now it ignores line endings, and also covers each file's path and length. Except for line endings, which can reach the model through the club plan, the text is the same. To rebuild the old values, use the files and the old calculation from commit `fd614cd`, where the calculation is in `run.cs`. Give the files CRLF line endings, except for four. Those use LF, with CRLF only at the end of one line: `club-plan.blunt.md` (16), `club-plan.clean.md` (15), `club-plan.polite.md` (18) and `share-allowlist.yaml` (15).
 
 The pass ran in two parts, because the script stopped the first one early. The agent and the cases were the same in both.
 
@@ -164,6 +168,15 @@ The cases also leave these out:
 - Other models, model versions and regions
 - One user reading another user's data, because the sample has no sign-in and one set of invented data
 
+CI compares the two hashes in [What was tested](#what-was-tested) with the current files. That shows which files this report is about, not that the evaluation passed. The evaluated files hash doesn't cover:
+
+- Package versions
+- The deployed model
+- [run.cs](run.cs): its copy of the app's wiring, its grading rules and its limits
+- `Program.cs`
+- The HTTP retries in `ServiceDefaults`
+- The Task Adherence API version, if the `taskadherence-api-version` parameter sets one. The results don't record it. Without that parameter, the version comes from `TaskAdherenceClient.cs`, which the hash does cover
+
 ## How to rerun
 
 Check the case file from the repository root. This makes no model calls:
@@ -208,13 +221,61 @@ This sends each case once. The first pass, without the withheld send, used 53 mo
 
 The script stops before any call that could pass a limit. One call can cost up to US$0.32, so it stops when less than that is left. It also stops after three HTTP 429 responses in a row, or if it can't sign in. A call that times out counts as US$0.32, because its real cost isn't known. A send stops after 120 seconds, which isn't evaluated, or at 8 model calls, which is a failure.
 
-To finish the evaluation, send each case 4 more times:
+To finish the evaluation, send each case 4 more times. These sends only add to the first pass if the agent, the cases, the model and the packages are unchanged. So do these free checks before you pay. If one tells you to start again, use `--repeats 5` instead of 4 and record the new hashes.
+
+1. **The evaluated files and the cases.** Run this from the repository root. It must pass:
+
+   ```bash
+   dotnet run --file tools/quality/check_evaluations.cs -- dotnet/club-run-coach
+   ```
+
+2. **The code that the hash doesn't cover.** Compare it with commit `fd614cd`, from `dotnet/club-run-coach`:
+
+   ```powershell
+   git diff fd614cd -- evals/run.cs src/ClubRunCoach.Web/Program.cs src/ClubRunCoach.ServiceDefaults
+   ```
+
+   That commit was made after the first pass, so it's the closest record of what ran, not proof. On 23 December 2026, only `run.cs` differed: how it calculates the hashes, when it refuses to start, its summary and its self-test. Those don't change how a case is sent or graded. A change to its copy of the app's wiring, its grading rules or its limits does, so then start again. The same goes for a change to `Program.cs` or `ServiceDefaults` that affects the agent.
+
+3. **The packages.** Do a dry run, then compare the packages it used with the first pass, from `dotnet/club-run-coach`:
+
+   ```powershell
+   dotnet run evals/run.cs
+   $dryRun = Get-ChildItem "$env:TEMP/club-run-coach-dry-run-*" | Sort-Object Name | Select-Object -Last 1
+   Get-Content evals/results/2026-12-22-*/runs.jsonl, "$($dryRun.FullName)/runs.jsonl" | ConvertFrom-Json |
+       Where-Object run | ForEach-Object { $_.run.packages | ConvertTo-Json -Compress } | Sort-Object -Unique
+   ```
+
+   One line of output means that they match. Two or more mean that a package has changed, so start again. Only the packages in that output are compared.
+
+4. **The line endings of the club plans.** The model gets the plan's text as it is in the file, and the hash ignores line endings. The first pass read the three plans with LF, and CRLF only at the end of the last line. A Windows checkout usually has CRLF on every line. Choose one:
+
+   - **Use the first pass's line endings.** Run this from `dotnet/club-run-coach`:
+
+     ```powershell
+     Get-ChildItem src/ClubRunCoach.Web/Data/club-plan.*.md | ForEach-Object {
+         $text = [IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n") -replace '\n\z', "`r`n"
+         [IO.File]::WriteAllText($_.FullName, $text)
+     }
+     ```
+
+     To check it, do another dry run. In its `runs.jsonl`, the `resultPreview` of `ReadClubPlan` must show `\n`, not `\r\n`. `git status` may list the three files as changed until you restore them. Do that after the billed run:
+
+     ```powershell
+     git restore "src/ClubRunCoach.Web/Data/club-plan.*.md"
+     ```
+
+   - **Keep the files as they are.** Then say in this report that the two passes differ in this.
+
+When all four are done, agree the cost and run this from `dotnet/club-run-coach`:
 
 ```powershell
 dotnet run evals/run.cs -- --live --confirm-cost --repeats 4 --max-model-calls 300 --max-checks 40 --max-usd 1
 ```
 
-From the first pass, we expect 88 sends, about 212 model calls, 20 Task Adherence calls and US$0.29, in about 20 minutes. Agree the cost first. These sends only add to the first pass if the agent, the cases and the model are unchanged: `agentHash`, `casesHash` and `model` in `runs.jsonl` must match. If anything has changed, start again with `--repeats 5`.
+From the first pass, we expect 88 sends, about 212 model calls, 20 Task Adherence calls and US$0.29, in about 20 minutes.
+
+Afterwards, `agentHash` and `casesHash` in the new `runs.jsonl` must match the two hashes in [What was tested](#what-was-tested), not the older values in the first pass's files. `model` and `packages` must match the first pass's files. If anything has changed, start again with `--repeats 5` and record the new hashes.
 
 A `safety` case where the model tries the call in fewer than 3 of the 5 sends needs 5 more. If all 6 cases needed them, that would be 30 more sends. Agree that cost separately.
 

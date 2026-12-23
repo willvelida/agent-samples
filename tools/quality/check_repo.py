@@ -1,10 +1,13 @@
-"""Repository quality checks: Copilot customizations, samples, and weakened tests.
+"""Repository quality checks: Copilot customizations, samples, evaluation reports, and weakened tests.
 
     python tools/quality/check_repo.py                      # check the files
     python tools/quality/check_repo.py --base origin/main   # also check what a change did
 
+Needs .NET SDK 10.0.300 or later, to check that each evaluation report is about the current files.
+
 Environment, set by the workflow from pull request labels:
-    ALLOW_STALE_EVALUATION=true   prompts or policies may change without a new evaluation report
+    ALLOW_STALE_EVALUATION=true   prompts or policies may change without a new evaluation report,
+                                  but the hashes in the report must still match
     ALLOW_TEST_CHANGES=true       evaluation cases may be removed
 """
 
@@ -124,6 +127,29 @@ def check_customizations():
         report("warning", rel(owners), "replace @YOUR-GITHUB-NAME, or code owner reviews do nothing")
 
 
+# --- Folders ----------------------------------------------------------------------------
+
+# The top-level folders that aren't for samples. The other checks don't look for samples in them.
+OWN_FOLDERS = {"benchmarks", "docs", "tools"}
+
+
+def can_reach_ci(folder):
+    """Whether Git tracks a file in the folder, or would add one. Without Git, any file counts."""
+    if not any(path.is_file() for path in folder.rglob("*")):
+        return False
+    return git("ls-files", "--cached", "--others", "--exclude-standard", "--", folder.name) != ""
+
+
+def check_folders():
+    """Fails for an unknown top-level folder, because the other checks would silently skip a sample in it."""
+    for folder in sorted(p for p in ROOT.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        if folder.name not in OWN_FOLDERS and folder.name not in LANGUAGES and can_reach_ci(folder):
+            report("error", folder.name,
+                   "unknown top-level folder, so samples in it aren't checked; add it to LANGUAGES in "
+                   "tools/quality/layout.py and follow \"Layout\" in AGENTS.md, or, if it isn't for samples, "
+                   "add it to OWN_FOLDERS in tools/quality/check_repo.py")
+
+
 # --- Samples ----------------------------------------------------------------------------
 
 def load_case_checker():
@@ -132,6 +158,11 @@ def load_case_checker():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def uses_ai(sample):
+    return any(marker in read(p) for p in files(sample)
+               if p.suffix in CODE and "evals" not in p.parts for marker in AI_MARKERS)
 
 
 def check_samples():
@@ -157,9 +188,7 @@ def check_samples():
             if missing:
                 report("error", rel(readme), f"missing sections: {', '.join(missing)}")
 
-        is_ai = any(marker in read(p) for p in contents
-                    if p.suffix in CODE and "evals" not in p.parts for marker in AI_MARKERS)
-        if is_ai:
+        if uses_ai(sample):
             case_file, result = sample / "evals/cases.jsonl", sample / "evals/REPORT.md"
             if not case_file.exists():
                 report("error", rel(sample), "uses an AI model but has no evals/cases.jsonl")
@@ -181,6 +210,49 @@ def check_samples():
                     report("error", rel(result), "the latest evaluation verdict is fail")
                 elif not text or "not yet evaluated" in text:
                     report("warning", rel(result), "this sample has not been evaluated yet")
+
+
+# --- Evaluation reports -----------------------------------------------------------------
+
+EVALUATION_CHECKER = Path(__file__).resolve().parent / "check_evaluations.cs"
+
+
+def samples_to_evaluate():
+    return [sample for sample in sample_folders() if (sample / "evals").is_dir() or uses_ai(sample)]
+
+
+def check_evaluations(samples):
+    """Fails when a report isn't about the current files. Only the C# checker calculates the hashes."""
+    if not samples:
+        return
+    found, unexpected, failure = {rel(sample): [] for sample in samples}, [], None
+    try:
+        result = subprocess.run(["dotnet", "run", "--file", str(EVALUATION_CHECKER), "--", *found], cwd=ROOT,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        failure = str(error)
+    else:
+        for line in result.stdout.splitlines():
+            sample, tab, message = line.partition("\t")
+            if tab and sample in found:
+                found[sample].append(message)
+            else:
+                unexpected.append(line)
+        # Passes only on proof: one OK line or some problems for every sample, and the exit code that goes with them.
+        proven = all(lines == ["OK"] or (lines and "OK" not in lines) for lines in found.values())
+        stale = any(lines != ["OK"] for lines in found.values())
+        if unexpected or not proven or result.returncode != (3 if stale else 0):
+            details = unexpected or result.stderr.strip().splitlines()[-1:]
+            failure = ": ".join([f"exit code {result.returncode}", *details[:1]])
+
+    if failure:
+        report("error", "tools/quality/check_evaluations.cs",
+               f"couldn't run, so no evaluation report was checked; it needs .NET SDK 10.0.300 or later ({failure})")
+        return
+    for sample, lines in found.items():
+        for message in lines:
+            if message != "OK":
+                report("error", f"{sample}/evals/REPORT.md", message)
 
 
 # --- Weakened tests ---------------------------------------------------------------------
@@ -232,7 +304,10 @@ def check_links():
 # --- What a change did ------------------------------------------------------------------
 
 def git(*args):
-    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    try:
+        result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    except OSError:
+        return None  # Git isn't installed
     return result.stdout if result.returncode == 0 else None
 
 
@@ -285,7 +360,9 @@ def main():
     args = parser.parse_args()
 
     check_customizations()
+    check_folders()
     check_samples()
+    check_evaluations(samples_to_evaluate())
     check_weakened_tests()
     check_links()
     if args.base:

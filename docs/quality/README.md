@@ -32,11 +32,15 @@ A rule in a prompt can be missed, so important rules are also checked by code.
 | When | Gate | What it stops |
 |---|---|---|
 | While an agent works | [Hooks](../../.github/hooks/guard.py) | Commands that change Azure, a cluster or Git history; agents writing outside their role; edits to the gates |
-| On a pull request | [Quality gates](../../.github/workflows/quality-gates.yml) | Failed builds, tests, formatting, Bicep or browser tests; vulnerable packages |
-| On a pull request | [Repository check](../../tools/quality/check_repo.py) | Samples without a README, catalog entry or evaluation; skipped tests without an issue; removed evaluation cases; prompt changes without a new evaluation; broken links and agent files |
+| On a pull request | [Quality gates](../../.github/workflows/quality-gates.yml) | Failed builds, tests, formatting, Bicep or browser tests; a .NET evaluation script whose free modes fail; vulnerable packages |
+| On a pull request | [Repository check](../../tools/quality/check_repo.py) | Samples without a README, catalog entry or evaluation; skipped tests without an issue; removed evaluation cases; prompt changes without a new evaluation; evaluation reports that are not about the current files; broken links and agent files; a top-level folder that is neither a language in [layout.py](../../tools/quality/layout.py) nor one of the repository's own, because no sample in it would be checked |
 | Before merging | Code owners | Unreviewed changes to agents, policies, tests, gates or Azure resources |
 
-Run the repository check yourself:
+Both pull request gates also run on pushes to `main`. There, the repository check leaves out the rules that need a base to compare with, such as removed evaluation cases and prompt changes without a new evaluation.
+
+The .NET job runs even if the repository check fails, so an outdated report does not hide a failed build or test. The `gate` check still fails.
+
+Run the repository check yourself. It needs .NET SDK 10.0.300 or later, and so do the tests in `tools/quality/`:
 
 ```bash
 pip install -r tools/quality/requirements.txt
@@ -49,10 +53,65 @@ python tools/quality/check_repo.py --base origin/main
 |---|---|
 | Every sample | A `README.md` with the [standard sections](../../.github/skills/sample-readme/template.md), and a link in the root README |
 | Contains Bicep | Deploy, Cost and Clean up sections |
-| Uses an AI model | `evals/cases.jsonl` and `evals/REPORT.md` |
+| Uses an AI model, or has an `evals/` folder | `evals/cases.jsonl`, `evals/evaluated-files.txt` and `evals/REPORT.md`. See [Evaluation reports](#evaluation-reports) |
+| Is a .NET sample with `evals/cases.jsonl` | `evals/run.cs`, with a dry run by default and a `--self-test` option. CI runs both, so neither may call Azure or a paid model |
 | Has a web interface | `e2e/` with a Playwright configuration or, for a .NET sample, a `tests/*.E2ETests/` project, and a fake model setting |
 
-Keep prompts in `prompts/` and policies in `policies/`, so that a change to them triggers the evaluation rule.
+Keep prompts in `prompts/` and policies in `policies/`, so that a change to them triggers the evaluation rule: the same pull request must change `evals/REPORT.md`. In `evals/evaluated-files.txt`, declare each of these folders that the sample has.
+
+### Evaluation reports
+
+A report is only useful if it is about the current files. The repository check compares two hashes in the report with the files, and fails if they differ. You need .NET SDK 10.0.300 or later, whatever language the sample uses.
+
+1. List the files that decide how the agent behaves in `evals/evaluated-files.txt`, such as its prompts, tools, policies and data:
+
+   ```text
+   # The files that the evaluation in REPORT.md is about.
+   prompts
+   policies
+   src/agent.py
+   ```
+
+   - Write one file or folder on each line, relative to the sample, with `/` between names. Upper and lower case must match, on Windows too.
+   - A line that starts with `#` is a comment. A `#` later in a line is part of the name.
+   - A folder counts every file below it, except the `.pyc` files that Python writes in `__pycache__`. Declare source folders, not a whole project: `bin` and `obj` would change the hash with every build.
+   - Do not declare any other folder where installing or building creates files. In a Python sample, `pip install -e .` creates an `.egg-info` folder in `src`, so declare `src/<package>` instead. `<package>` is the folder that holds the sample's Python code.
+   - Links, entries outside the sample, and entries that match no file or cover `evals/REPORT.md` are errors.
+
+2. Print the two hashes before the evaluation calls a model for the first time. Run this from the repository root. `<language>/<name>` is the sample's folder:
+
+   ```bash
+   dotnet run --file tools/quality/check_evaluations.cs -- --print <language>/<name>
+   ```
+
+   A C# script can calculate them itself with [EvaluatedFiles.cs](../../tools/quality/EvaluatedFiles.cs), as [run.cs](../../dotnet/club-run-coach/evals/run.cs) does.
+
+3. Put both rows in a table under "What was tested" in `evals/REPORT.md`, once each. A report that says "Not yet evaluated" needs them too:
+
+   ```markdown
+   | Evaluated files hash | `0123456789abcdef` |
+   | Cases hash | `fedcba9876543210` |
+   ```
+
+4. Check the report:
+
+   ```bash
+   dotnet run --file tools/quality/check_evaluations.cs -- <language>/<name>
+   ```
+
+**What a match shows.** It shows which files the report is about. It does not show that the evaluation passed, or that anyone ran it again. The hashes do not cover:
+
+- files that you did not declare. This includes settings, package versions and the evaluation script, unless you declare them
+- anything outside the repository, such as a model deployment
+
+**When the hashes differ.** The check always fails. The `evaluation-not-needed` label does not excuse it: that label only covers the rule about `prompts/` and `policies/`. Do one of these:
+
+- Rerun the evaluation, and update the report with its results and hashes.
+- Correct the hash, but only if the edit cannot change how the agent behaves, or how a case is sent or graded. A corrected code comment is an example. Add a note to the report with the old value and why you did not rerun, so that a reviewer can judge it.
+
+Only `agent-evaluator` or a person makes that correction. The hook stops the agents that build samples from editing `evals/`.
+
+A change to the meaning of a prompt, tool description, policy, data file or evaluation case always needs a rerun. That includes a case's `expected`, `expected_tools` or `forbidden_tools`.
 
 ### Limits of the hooks
 
