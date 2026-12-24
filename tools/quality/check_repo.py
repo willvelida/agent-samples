@@ -1,4 +1,4 @@
-"""Repository quality checks: Copilot customizations, samples, evaluation reports, and weakened tests.
+"""Repository quality checks: Copilot customizations, samples, evaluation reports, weakened tests and published plans.
 
     python tools/quality/check_repo.py                      # check the files
     python tools/quality/check_repo.py --base origin/main   # also check what a change did
@@ -22,6 +22,7 @@ from pathlib import Path
 
 import yaml
 
+import check_plans
 from layout import LANGUAGES, ROOT, sample_folders
 
 AI_MARKERS = ("agent_framework", "Microsoft.Agents.AI", "azure.ai.projects", "Azure.AI.Projects",
@@ -291,14 +292,28 @@ def check_links():
         if (ROOT / folder).is_dir():
             candidates += [p for p in files(ROOT / folder) if p.suffix == ".md"]
     for path in candidates:
-        text = re.sub(r"```.*?```|`[^`\n]*`", "", read(path), flags=re.S)
-        for target in re.findall(r"\]\(([^)\s]+)\)", text):
-            target = target.split("#")[0]
+        # Without code, but with its line breaks, so that the line numbers stay right.
+        text = re.sub(r"```.*?```|`[^`\n]*`", lambda code: "\n" * code[0].count("\n"), read(path), flags=re.S)
+        for link in re.finditer(r"\]\(([^)\s]+)\)", text):
+            target = link[1].split("#")[0]
             if not target or re.match(r"[a-z][a-z0-9+.-]*:", target, re.I) or "<" in target:
                 continue
             base = ROOT if target.startswith("/") else path.parent
-            if not (base / target.lstrip("/")).exists():
+            if (base / target.lstrip("/")).exists():
+                continue
+            if rel(path).startswith(f"{check_plans.FOLDER}/"):
+                line = text.count("\n", 0, link.start()) + 1
+                report("error", f"{check_plans.shown(path, ROOT)}:{line}",
+                       "broken link; its target isn't shown, because it can hold private data and logs are public")
+            else:
                 report("error", rel(path), f"broken link: {target}")
+
+
+# --- Published plans --------------------------------------------------------------------
+
+def check_published_plans():
+    for place, message in check_plans.find(ROOT):
+        report("error", place, message)
 
 
 # --- What a change did ------------------------------------------------------------------
@@ -365,6 +380,7 @@ def main():
     check_evaluations(samples_to_evaluate())
     check_weakened_tests()
     check_links()
+    check_published_plans()
     if args.base:
         check_change(args.base)
 

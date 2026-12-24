@@ -25,7 +25,7 @@ When a task spans more than one row and you have the `agent` tool:
    `azure-architect` → `azure-security-engineer` (threat model) → `ml-engineer` and `csharp-expert` → `agent-evaluator` and `e2e-tester` → `azure-devops-engineer` → `azure-security-engineer` (final review) → `azure-sre` (production readiness) → `docs-maintainer`.
    For a production incident, start with `azure-sre`.
 3. Run agents in parallel only when they will not edit the same files.
-4. Send security findings, evaluation failures and end-to-end test failures back to the agent that owns the files. After two rounds, stop and ask the user about what remains.
+4. Send security findings, evaluation failures and end-to-end test failures back to the agent that owns the files. After two rounds, stop and ask the user about what remains. In an unattended run, record it in the plan and stop.
 5. The coordinating agent delegates. An agent that was called by another returns its result and does not delegate further.
 
 ## What a handover contains
@@ -39,7 +39,7 @@ A called agent does not see the earlier conversation, so include everything it n
 - **Done when:** checks that can be verified
 - **Open questions**
 
-When work continues in another session, issue or pull request, save the handover as `docs/handoffs/<task>.md` and link to it.
+When work continues in another session, issue or pull request, save the handover as `docs/handoffs/<task>.md` and link to it. If the issue has a plan in `docs/plans/`, that plan is the handover.
 
 ## Conventions
 

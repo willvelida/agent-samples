@@ -8,6 +8,8 @@ license: MIT
 
 Produce one research record at `.copilot-tracking/research/<YYYY-MM-DD>/<task-slug>-research.md` that answers the task's questions with cited evidence, compares the options, lists the decisions the user must make, and states whether planning can start. The specialist agents gather evidence; you verify it and write the record.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](../as-rpi-plan/references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. Scope the research. Write down the topic, purpose, questions, non-goals, and any sources the user named, such as an outline or brand kit outside the repo. When the questions are unclear and the answer would change the research, ask the user one round of questions. Create the record from [assets/research.md](assets/research.md) and fill in Scope.

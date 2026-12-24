@@ -8,6 +8,8 @@ license: MIT
 
 Complete the plan's tasks in the declared scope (the whole plan, one `Pxx` phase, or one `Pxx-Txx` task). Hand each task to its agent, check every result yourself, tick the plan, and keep a changes record at `.copilot-tracking/changes/<YYYY-MM-DD>/<task-slug>-changes.md`. A task is done only when you have verified it, not when its agent says so.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](../as-rpi-plan/references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. Load the plan and the declared scope. When the plan is Not ready, or has unresolved Critical or High critique findings, name them and ask the user before starting the affected tasks.

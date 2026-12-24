@@ -8,6 +8,7 @@ This repository contains samples of AI Agents. Each sample is self-contained and
 - Language folders: `dotnet` (C# and .NET). Before adding the first sample in a new language, add its folder here, to `LANGUAGES` in `tools/quality/layout.py`, and to `applyTo` in `.github/instructions/docs.instructions.md`.
 - Tests live in the `<language>/<name>/tests/` folder.
 - Keep a sample's prompts in `prompts/`, its policies in `policies/`, and its evaluation in `evals/`, so the quality checks find them. List the files that the evaluation is about in `evals/evaluated-files.txt`.
+- The `as-rpi-*` skills save the plan and review for an issue in `docs/plans/<issue-number>-<slug>/`. These files are public, so run `python tools/quality/check_plans.py` before you commit them. See [Plans in pull requests](docs/quality/README.md#plans-in-pull-requests).
 
 ## Repo-wide gotchas
 

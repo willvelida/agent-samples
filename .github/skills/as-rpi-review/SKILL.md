@@ -8,6 +8,8 @@ license: MIT
 
 Produce one review at `.copilot-tracking/reviews/logs/<YYYY-MM-DD>/<task-slug>-review.md` that says whether the work meets its plan, the repository conventions, and its security boundaries, and whether it's ready to commit. Each finding has a severity, evidence, the smallest fix, and a route. The user decides the routes. Review changes no source files.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](../as-rpi-plan/references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. Load the plan, its critique, the changes record, and the research. When tasks in scope are still unticked, review what's done and mark the review Partial.
