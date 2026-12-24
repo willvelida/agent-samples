@@ -8,6 +8,8 @@ license: MIT
 
 Produce one implementation-ready plan at `.copilot-tracking/plans/<YYYY-MM-DD>/<task-slug>-plan.md`. Every task names one agent, lists the files it may change, and says how to prove it's done, so `/as-rpi-implement` can hand each task over without guessing. You write the plan; the specialists advise.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. Gather inputs: the research record when one exists, the user's direction, and any outline or issue. Reuse the research rather than repeating it. When a decision-critical fact is missing, check it directly if it's small, or recommend `/as-rpi-research`.

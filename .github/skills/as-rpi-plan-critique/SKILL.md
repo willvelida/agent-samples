@@ -8,6 +8,8 @@ license: MIT
 
 Produce one critique at `.copilot-tracking/reviews/plans/<YYYY-MM-DD>/<task-slug>-plan-critique.md` that says whether the plan can be implemented as written. Grade each finding, give the smallest change that fixes it, and return a verdict. The plan stays unchanged; the planner applies the fixes.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](../as-rpi-plan/references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. Read the plan's requirements, task blocks, decisions, and the research it cites. Don't research beyond them. A missing fact becomes a finding.

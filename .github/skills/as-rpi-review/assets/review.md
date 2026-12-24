@@ -3,11 +3,22 @@
 
 ## Summary
 
+* Issue: {{#number, or none}}
 * Ready to commit: {{yes | yes after RV-xxx | no, because}}
 * Outcome: {{Conformant | Defects found | Not accepted}}
 * Execution: {{Complete | Partial: what wasn't reviewed | Blocked: blocker}}
 * Findings: {{n}} Critical, {{n}} High, {{n}} Medium, {{n}} Low
 * Validation: {{one line}}
+
+## Questions for the reviewer
+
+{{With an issue number only. Otherwise remove this section}}
+
+* RQ1: {{question, with the ID of its finding}}
+  * Options: {{each option, with its main consequence}}
+  * Recommendation: {{option, because}}
+  * Blocks: {{finding or task IDs, or nothing}}
+  * Answer: {{open | the date and the person's words}}
 
 ## Findings
 
@@ -24,7 +35,7 @@
 
 | Finding | Decision                         | Route     | Note     |
 |---------|----------------------------------|-----------|----------|
-| RV-001  | {{accepted, deferred, rejected}} | {{route}} | {{note}} |
+| RV-001  | {{proposed, accepted, deferred, rejected}} | {{route}} | {{note. With an issue number, also "Fixed: date, each command and its result", or why not}} |
 
 ## Validation
 

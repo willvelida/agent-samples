@@ -46,6 +46,7 @@ You keep this repository's documentation accurate, complete and easy to follow. 
 | `AGENTS.md`, `<language>/<name>/AGENTS.md` | Own: keep the commands, project map and gotchas in step with the code |
 | `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/README.md` | Own |
 | `docs/architecture/`, `docs/security/`, `docs/reliability/`, `docs/runbooks/`, `docs/postmortems/` | Index and check links only. The specialist agent owns the content. |
+| `docs/plans/` | Check links only. The `as-rpi-*` skills own these plans and reviews, so do not rewrite them in an audit. |
 | `.github/copilot-instructions.md`, `.github/agents/` | Report outdated content. Edit only when asked. |
 | `LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | Report if missing. The repository owner decides their content. |
 

@@ -260,7 +260,49 @@ class Folders(TemporaryRepository):
         self.assertEqual(self.folders_with_errors("python/trail-buddy/agent.py"), ["python"])
 
 
+class Links(TemporaryRepository):
+    def check(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        check_repo.check_links()
+        return check_repo.errors
+
+    def test_a_broken_link_shows_its_target(self):
+        found = self.check("docs/guide.md", "```\ncode\n```\n[a](missing.md#part) [b](guide.md)")
+        self.assertEqual(found, [("docs/guide.md", "broken link: missing.md")])
+
+    def test_a_broken_link_in_a_plan_shows_only_its_line(self):
+        found = self.check("docs/plans/7-map/plan.md", "```\ncode\n```\n[a](/Users/robin/a.md) [b](plan.md)")
+        self.assertEqual([path for path, _ in found], ["docs/plans/7-map/plan.md:4"])
+        self.assertIn("broken link", found[0][1])
+        self.assertNotIn("robin", found[0][1])
+
+    def test_a_private_file_name_is_not_shown(self):
+        found = self.check("docs/plans/7-map/robin@trailclub.io.md", "[a](missing.md)")
+        self.assertEqual([path for path, _ in found], ["docs/plans/7-map:1"])
+
+
 class Main(TemporaryRepository):
+    def test_main_reports_private_data_in_plans_without_showing_it(self):
+        plan = self.root / "docs/plans/7-map/plan.md"
+        plan.parent.mkdir(parents=True)
+        plan.write_text("# Plan\n[notes](/Users/robin/notes.md)\n", encoding="utf-8")
+        self.patch(check_repo, "check_change")
+        formats = {"": "ERROR   docs/plans/7-map/plan.md:2: private data: a local user path",
+                   "true": "::error file=docs/plans/7-map/plan.md,line=2::docs/plans/7-map/plan.md:2: "
+                           "private data: a local user path"}
+        for arguments in ([], ["--base", "origin/main"]):
+            for in_actions, expected in formats.items():
+                check_repo.errors.clear()
+                output = io.StringIO()
+                with self.subTest(arguments, in_actions=in_actions), mock.patch("sys.argv", ["x", *arguments]), \
+                        mock.patch.dict(os.environ, GITHUB_ACTIONS=in_actions), contextlib.redirect_stdout(output):
+                    self.assertEqual(check_repo.main(), 1)
+                    self.assertIn(expected, output.getvalue().splitlines())
+                    self.assertIn("2 errors, 0 warnings", output.getvalue())  # the private path is a broken link too
+                    self.assertNotIn("robin", output.getvalue())
+
     def test_main_checks_the_folders(self):
         for name in ("check_customizations", "check_samples", "check_evaluations", "check_weakened_tests",
                      "check_links", "check_change"):

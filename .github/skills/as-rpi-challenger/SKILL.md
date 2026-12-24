@@ -8,6 +8,8 @@ license: MIT
 
 Help the user find the assumptions in a subject that haven't been tested, by asking one open, skeptical question at a time. Record the exchange at `.copilot-tracking/challenges/<YYYY-MM-DD>/<task-slug>-challenge.md`. The value is in the questions. Don't answer, fix, or approve anything while questioning.
 
+If the request gives an issue number or says "unattended", read [the rules for issues and unattended runs](../as-rpi-plan/references/issue-and-unattended.md) before step 1, and stop if you can't read them. They win over the steps below, and if in doubt the stricter rule wins. Unattended, never ask, and never do a billed, shared or destructive action. The only exceptions are commits and pushes to the pull request's own branch, and comments on that pull request that start with "Written by Copilot".
+
 ## Steps
 
 1. State the subject, the artifacts it covers, and its boundary in a few lines. Wait for the user to confirm before asking any challenge question.
